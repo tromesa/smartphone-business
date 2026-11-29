@@ -209,7 +209,10 @@ window.PhoneTycoon.OfficeRenderer = (function () {
           const row = Math.floor(p / 4);
           const px = cabX + 15 + col * 25;
           const py = cabY + 24 + row * 32;
-          const cObj = DATA.BODY_COLORS.find(function (c) { return c.id === phones[p].config.bodyColor; });
+          const PR = window.PhoneTycoon.PhoneRenderer;
+          const cObj = (PR && PR.resolveBodyColor)
+            ? PR.resolveBodyColor(phones[p].config)
+            : DATA.BODY_COLORS.find(function (c) { return c.id === phones[p].config.bodyColor; });
           ctx.fillStyle = cObj ? cObj.hex : '#2563eb';
           roundRect(px, py, 14, 24, 3);
           ctx.fill();

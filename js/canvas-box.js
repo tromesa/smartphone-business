@@ -37,7 +37,10 @@ window.PhoneTycoon.BoxRenderer = (function () {
 
   function drawMiniPhoneSilhouette(ctx, cx, cy, pw, ph, phoneConfig) {
     const DATA = window.PhoneTycoon.DATA;
-    const colorObj = DATA.BODY_COLORS.find(function (c) { return c.id === phoneConfig.bodyColor; }) || DATA.BODY_COLORS[0];
+    const PhoneRenderer = window.PhoneTycoon.PhoneRenderer;
+    const colorObj = (PhoneRenderer && PhoneRenderer.resolveBodyColor)
+      ? PhoneRenderer.resolveBodyColor(phoneConfig)
+      : (DATA.BODY_COLORS.find(function (c) { return c.id === phoneConfig.bodyColor; }) || DATA.BODY_COLORS[0]);
     const x = cx - pw / 2;
     const y = cy - ph / 2;
 
@@ -48,9 +51,14 @@ window.PhoneTycoon.BoxRenderer = (function () {
 
     roundRectPath(ctx, x, y, pw, ph, pw * 0.14);
     const g = ctx.createLinearGradient(x, y, x + pw, y + ph);
-    g.addColorStop(0, colorObj.highlightHex);
-    g.addColorStop(0.45, colorObj.hex);
-    g.addColorStop(1, colorObj.darkHex);
+    if (colorObj.gradientHex) {
+      g.addColorStop(0, colorObj.hex);
+      g.addColorStop(1, colorObj.gradientHex);
+    } else {
+      g.addColorStop(0, colorObj.highlightHex);
+      g.addColorStop(0.45, colorObj.hex);
+      g.addColorStop(1, colorObj.darkHex);
+    }
     ctx.fillStyle = g;
     ctx.fill();
     ctx.shadowColor = 'transparent';

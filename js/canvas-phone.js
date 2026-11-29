@@ -23,6 +23,39 @@ window.PhoneTycoon.PhoneRenderer = (function () {
     return list[0];
   }
 
+  function adjustHex(hex, amount) {
+    const clean = String(hex || '#2563eb').replace('#', '');
+    if (clean.length !== 6) return '#1e293b';
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    function adj(v) {
+      if (amount >= 0) return Math.min(255, Math.round(v + (255 - v) * amount));
+      return Math.max(0, Math.round(v * (1 + amount)));
+    }
+    return 'rgb(' + adj(r) + ',' + adj(g) + ',' + adj(b) + ')';
+  }
+
+  function resolveBodyColor(config) {
+    const DATA = window.PhoneTycoon.DATA;
+    if (config && config.bodyColor === 'custom' && config.customBodyHex) {
+      const hex = config.customBodyHex;
+      return {
+        hex: hex,
+        darkHex: adjustHex(hex, -0.35),
+        highlightHex: adjustHex(hex, 0.35),
+        gradientHex: config.customBodyGradient ? (config.customBodyHex2 || null) : null
+      };
+    }
+    const base = findById(DATA.BODY_COLORS, config ? config.bodyColor : null);
+    return {
+      hex: base.hex,
+      darkHex: base.darkHex,
+      highlightHex: base.highlightHex,
+      gradientHex: (config && config.customBodyGradient && config.customBodyHex2) ? config.customBodyHex2 : null
+    };
+  }
+
   function drawLens(ctx, cx, cy, r) {
     ctx.save();
     // Outer ring
@@ -53,8 +86,7 @@ window.PhoneTycoon.PhoneRenderer = (function () {
   }
 
   function drawFront(ctx, x, y, w, h, config, brandColor, screenTier) {
-    const DATA = window.PhoneTycoon.DATA;
-    const colorObj = findById(DATA.BODY_COLORS, config.bodyColor);
+    const colorObj = resolveBodyColor(config);
     const segId = config.segmentId || 'midrange';
     const isFold = screenTier >= 5;
     const cornerR = isFold ? w * 0.1 : segId === 'gaming' ? w * 0.1 : w * 0.14;
@@ -203,8 +235,7 @@ window.PhoneTycoon.PhoneRenderer = (function () {
   }
 
   function drawBack(ctx, x, y, w, h, config, companyName, bodyTier, brandColor, logo) {
-    const DATA = window.PhoneTycoon.DATA;
-    const colorObj = findById(DATA.BODY_COLORS, config.bodyColor);
+    const colorObj = resolveBodyColor(config);
     const segId = config.segmentId || 'midrange';
     const cornerR = segId === 'gaming' ? w * 0.1 : w * 0.14;
 
@@ -215,7 +246,10 @@ window.PhoneTycoon.PhoneRenderer = (function () {
 
     roundRectPath(ctx, x, y, w, h, cornerR);
     const grad = ctx.createLinearGradient(x, y, x + w, y + h);
-    if (bodyTier >= 3 || segId === 'flagship') {
+    if (colorObj.gradientHex) {
+      grad.addColorStop(0, colorObj.hex);
+      grad.addColorStop(1, colorObj.gradientHex);
+    } else if (bodyTier >= 3 || segId === 'flagship') {
       grad.addColorStop(0, colorObj.highlightHex);
       grad.addColorStop(0.45, colorObj.hex);
       grad.addColorStop(1, colorObj.darkHex);
@@ -423,6 +457,7 @@ window.PhoneTycoon.PhoneRenderer = (function () {
   }
 
   return {
-    drawPhone: drawPhone
+    drawPhone: drawPhone,
+    resolveBodyColor: resolveBodyColor
   };
 })();

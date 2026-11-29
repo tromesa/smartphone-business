@@ -335,6 +335,9 @@ window.PhoneTycoon.UI = (function () {
       modelName: generateRandomModelName(s.companyName),
       segmentId: 'budget',
       bodyColor: DATA.BODY_COLORS[0].id,
+      customBodyHex: DATA.BODY_COLORS[0].hex,
+      customBodyGradient: false,
+      customBodyHex2: s.brandColor || '#7c3aed',
       cameraLayout: 'dual',
       bodyId: getLastUnlocked('body'),
       screenId: getLastUnlocked('screen'),
@@ -981,12 +984,21 @@ window.PhoneTycoon.UI = (function () {
       btn.style.background = c.hex;
       btn.title = c.name;
       btn.onclick = function () {
+        Audio.play('click');
         draft.bodyColor = c.id;
+        draft.customBodyHex = c.hex;
+        draft.customBodyGradient = false;
         renderCreatorForm();
         updateCreatorPreview();
       };
       colorContainer.appendChild(btn);
     });
+    if ($('cr-custom-color')) {
+      $('cr-custom-color').value = draft.customBodyHex || '#2563eb';
+      $('cr-use-gradient').checked = !!draft.customBodyGradient;
+      $('cr-custom-color2').value = draft.customBodyHex2 || '#7c3aed';
+      $('cr-custom-color2').classList.toggle('hidden', !draft.customBodyGradient);
+    }
 
     // Camera Layouts
     const camContainer = $('cr-camera-layouts');
@@ -2107,6 +2119,31 @@ window.PhoneTycoon.UI = (function () {
       updateCreatorPreview();
     });
     $('cr-model-name').addEventListener('input', updateCreatorPreview);
+    $('cr-custom-color').addEventListener('input', function () {
+      if (!draft) return;
+      draft.bodyColor = 'custom';
+      draft.customBodyHex = $('cr-custom-color').value;
+      document.querySelectorAll('#cr-colors .swatch-btn').forEach(function (b) { b.classList.remove('active'); });
+      updateCreatorPreview();
+    });
+    $('cr-use-gradient').addEventListener('change', function () {
+      if (!draft) return;
+      draft.customBodyGradient = $('cr-use-gradient').checked;
+      if (draft.customBodyGradient && draft.bodyColor !== 'custom') {
+        draft.customBodyHex = $('cr-custom-color').value;
+        draft.bodyColor = 'custom';
+      }
+      $('cr-custom-color2').classList.toggle('hidden', !draft.customBodyGradient);
+      renderCreatorForm();
+      updateCreatorPreview();
+    });
+    $('cr-custom-color2').addEventListener('input', function () {
+      if (!draft) return;
+      draft.bodyColor = 'custom';
+      draft.customBodyGradient = true;
+      draft.customBodyHex2 = $('cr-custom-color2').value;
+      updateCreatorPreview();
+    });
     $('cr-price-slider').addEventListener('input', function () {
       if (!draft) return;
       draft.retailPrice = parseInt($('cr-price-slider').value, 10) || 200;

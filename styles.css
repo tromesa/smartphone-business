@@ -1819,6 +1819,31 @@ input[type="color"] {
   flex-wrap: wrap;
 }
 
+.phone-paint-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.paint-picker-label, .paint-grad-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.paint-picker-label input[type="color"], #cr-custom-color2 {
+  width: 34px;
+  height: 26px;
+  padding: 1px;
+  border-radius: 6px;
+}
+
 .toast-container {
   position: fixed;
   right: 16px;
