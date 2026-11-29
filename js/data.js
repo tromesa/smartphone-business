@@ -1,0 +1,751 @@
+window.PhoneTycoon = window.PhoneTycoon || {};
+
+window.PhoneTycoon.DATA = {
+  BRAND_COLORS: [
+    { id: 'blue', name: 'Корпоративний синій', hex: '#2563eb' },
+    { id: 'emerald', name: 'Смарагдовий', hex: '#16a34a' },
+    { id: 'indigo', name: 'Глибокий індиго', hex: '#4f46e5' },
+    { id: 'crimson', name: 'Рубіновий', hex: '#dc2626' },
+    { id: 'amber', name: 'Бурштиновий', hex: '#d97706' },
+    { id: 'slate', name: 'Графітовий', hex: '#334155' }
+  ],
+
+  OFFICE_TIERS: [
+    {
+      tier: 0,
+      name: 'Гараж',
+      maxStaff: 2,
+      weeklyRent: 300,
+      upgradeCost: 0,
+      desc: 'Стартова майстерня з базовим верстаком для перших прототипів.'
+    },
+    {
+      tier: 1,
+      name: 'Малий офіс',
+      maxStaff: 5,
+      weeklyRent: 1200,
+      upgradeCost: 18000,
+      desc: 'Світле приміщення для невеликої команди інженерів та дизайнерів.'
+    },
+    {
+      tier: 2,
+      name: 'Бізнес-центр',
+      maxStaff: 9,
+      weeklyRent: 3500,
+      upgradeCost: 85000,
+      desc: 'Сучасний поверх із вітриною моделей, переговорною та серверною.'
+    },
+    {
+      tier: 3,
+      name: 'Штаб-квартира',
+      maxStaff: 14,
+      weeklyRent: 8000,
+      upgradeCost: 320000,
+      desc: 'Власний технологічний кампус із R&D-лабораторією світового рівня.'
+    }
+  ],
+
+  SEGMENTS: [
+    {
+      id: 'budget',
+      name: 'Бюджетний',
+      desc: 'Доступні смартфони для масового покупця. Головне — низька ціна та батарея.',
+      priorityLabel: 'Головне: Батарея (28%), Екран (18%), ЦП (16%)',
+      keyStats: ['battery', 'screen'],
+      techMult: 0.78,
+      devCostMult: 0.9,
+      devWeeksMult: 0.9,
+      recommendedLayout: 'single',
+      idealPriceMin: 120,
+      idealPriceMax: 240,
+      baseDemand: 420,
+      weights: { cpu: 0.16, camera: 0.12, screen: 0.18, battery: 0.28, design: 0.16, features: 0.10 }
+    },
+    {
+      id: 'midrange',
+      name: 'Середній',
+      desc: 'Оптимальний баланс ціни, дизайну та продуктивності.',
+      priorityLabel: 'Головне: ЦП (20%), Камера (20%), Екран (20%)',
+      keyStats: ['cpu', 'camera', 'screen'],
+      techMult: 1.05,
+      devCostMult: 1.0,
+      devWeeksMult: 1.0,
+      recommendedLayout: 'dual',
+      idealPriceMin: 260,
+      idealPriceMax: 460,
+      baseDemand: 320,
+      weights: { cpu: 0.20, camera: 0.20, screen: 0.20, battery: 0.16, design: 0.14, features: 0.10 }
+    },
+    {
+      id: 'flagship',
+      name: 'Флагман',
+      desc: 'Преміальні пристрої з топовим екраном, матеріалами та всіма функціями.',
+      priorityLabel: 'Головне: ЦП (22%), Камера (22%), Екран (20%), Корпус (14%)',
+      keyStats: ['cpu', 'camera', 'screen', 'body'],
+      techMult: 1.45,
+      devCostMult: 1.3,
+      devWeeksMult: 1.25,
+      recommendedLayout: 'triple',
+      idealPriceMin: 600,
+      idealPriceMax: 1050,
+      baseDemand: 190,
+      weights: { cpu: 0.22, camera: 0.22, screen: 0.20, battery: 0.10, design: 0.14, features: 0.12 }
+    },
+    {
+      id: 'gaming',
+      name: 'Ігровий',
+      desc: 'Потужний процесор, швидкий екран і велика батарея для мобільних ігор.',
+      priorityLabel: 'Головне: ЦП (34%), Екран (26%), Батарея (20%)',
+      keyStats: ['cpu', 'screen', 'battery'],
+      techMult: 1.22,
+      devCostMult: 1.15,
+      devWeeksMult: 1.1,
+      recommendedLayout: 'bar',
+      idealPriceMin: 420,
+      idealPriceMax: 780,
+      baseDemand: 210,
+      weights: { cpu: 0.34, camera: 0.08, screen: 0.26, battery: 0.20, design: 0.06, features: 0.06 }
+    },
+    {
+      id: 'camera',
+      name: 'Камерофон',
+      desc: 'Акцент на мобільну фотографію, стильний корпус і яскравий дисплей.',
+      priorityLabel: 'Головне: Камера (38%), Екран (20%), Дизайн (12%)',
+      keyStats: ['camera', 'screen'],
+      techMult: 1.22,
+      devCostMult: 1.15,
+      devWeeksMult: 1.1,
+      recommendedLayout: 'triple',
+      idealPriceMin: 450,
+      idealPriceMax: 880,
+      baseDemand: 215,
+      weights: { cpu: 0.14, camera: 0.38, screen: 0.20, battery: 0.10, design: 0.12, features: 0.06 }
+    }
+  ],
+
+  CATEGORY_LABELS: {
+    screen: 'Дисплей',
+    camera: 'Камера',
+    battery: 'Батарея',
+    body: 'Корпус',
+    cpu: 'Процесор'
+  },
+
+  CATEGORY_ICONS: {
+    screen: '📱',
+    camera: '📷',
+    battery: '🔋',
+    body: '🛡️',
+    cpu: '⚙️'
+  },
+
+  COMPONENT_ORDER: ['screen', 'camera', 'battery', 'body', 'cpu'],
+
+  COMPONENTS: {
+    body: [
+      {
+        id: 'body_poly',
+        name: 'Полікарбонат',
+        tier: 1,
+        unlockedByDefault: true,
+        rpCost: 0,
+        unlockCash: 0,
+        unitCost: 18,
+        devCost: 600,
+        devWeeks: 1.0,
+        score: 24,
+        visualStyle: 'matte',
+        desc: 'Легкий практичний пластик для перших доступних моделей.'
+      },
+      {
+        id: 'body_alu',
+        name: 'Матовий алюміній',
+        tier: 2,
+        unlockedByDefault: false,
+        rpCost: 22,
+        unlockCash: 4000,
+        unitCost: 36,
+        devCost: 1500,
+        devWeeks: 1.4,
+        score: 50,
+        visualStyle: 'brushed',
+        desc: 'Міцний металевий корпус із приємним холодком у руці.'
+      },
+      {
+        id: 'body_glass',
+        name: 'Загартоване скло + Алюміній',
+        tier: 3,
+        unlockedByDefault: false,
+        rpCost: 65,
+        unlockCash: 16000,
+        unitCost: 62,
+        devCost: 3500,
+        devWeeks: 1.8,
+        score: 76,
+        visualStyle: 'glossy',
+        desc: 'Преміальний сендвіч зі скла та металу з підтримкою бездротової зарядки.'
+      },
+      {
+        id: 'body_titan',
+        name: 'Титан + Кераміка',
+        tier: 4,
+        unlockedByDefault: false,
+        rpCost: 150,
+        unlockCash: 55000,
+        unitCost: 108,
+        devCost: 8000,
+        devWeeks: 2.3,
+        score: 98,
+        visualStyle: 'titanium',
+        desc: 'Надміцна титанова рамка та керамічна спинка флагманського рівня.'
+      }
+    ],
+
+    screen: [
+      {
+        id: 'scr_lcd',
+        name: 'LCD 5.0" HD',
+        tier: 1,
+        unlockedByDefault: true,
+        rpCost: 0,
+        unlockCash: 0,
+        unitCost: 22,
+        devCost: 700,
+        devWeeks: 1.0,
+        score: 24,
+        visualStyle: 'thick-bezel',
+        desc: 'Базовий HD-дисплей із помітними рамками.'
+      },
+      {
+        id: 'scr_ips',
+        name: 'IPS 5.8" FullHD',
+        tier: 2,
+        unlockedByDefault: false,
+        rpCost: 20,
+        unlockCash: 3500,
+        unitCost: 42,
+        devCost: 1600,
+        devWeeks: 1.3,
+        score: 48,
+        visualStyle: 'notch',
+        desc: 'Чіткий екран із природними кольорами та вирізом-краплею.'
+      },
+      {
+        id: 'scr_oled90',
+        name: 'OLED 6.3" 90Hz',
+        tier: 3,
+        unlockedByDefault: false,
+        rpCost: 60,
+        unlockCash: 15000,
+        unitCost: 72,
+        devCost: 3600,
+        devWeeks: 1.7,
+        score: 74,
+        visualStyle: 'punchhole',
+        desc: 'Насичений контраст, глибокий чорний та плавні 90 Гц.'
+      },
+      {
+        id: 'scr_ltpo',
+        name: 'LTPO AMOLED 6.7" 120Hz',
+        tier: 4,
+        unlockedByDefault: false,
+        rpCost: 140,
+        unlockCash: 48000,
+        unitCost: 118,
+        devCost: 7500,
+        devWeeks: 2.2,
+        score: 92,
+        visualStyle: 'island',
+        desc: 'Адаптивна частота 1–120 Гц, мінімальні рамки та висока яскравість.'
+      },
+      {
+        id: 'scr_fold',
+        name: 'Складаний OLED 7.4"',
+        tier: 5,
+        unlockedByDefault: false,
+        rpCost: 250,
+        unlockCash: 110000,
+        unitCost: 210,
+        devCost: 16000,
+        devWeeks: 3.0,
+        score: 100,
+        visualStyle: 'fold',
+        desc: 'Гнучкий дисплей нового покоління для унікальних флагманів.'
+      }
+    ],
+
+    cpu: [
+      {
+        id: 'cpu_quad',
+        name: 'Базовий 4-ядерний',
+        tier: 1,
+        unlockedByDefault: true,
+        rpCost: 0,
+        unlockCash: 0,
+        unitCost: 24,
+        devCost: 800,
+        devWeeks: 1.1,
+        score: 25,
+        desc: 'Енергоефективний чіп для щоденних завдань і месенджерів.'
+      },
+      {
+        id: 'cpu_octa',
+        name: 'Середній 8-ядерний',
+        tier: 2,
+        unlockedByDefault: false,
+        rpCost: 24,
+        unlockCash: 4500,
+        unitCost: 48,
+        devCost: 1800,
+        devWeeks: 1.5,
+        score: 50,
+        desc: 'Упевнена швидкодія в додатках та популярних мобільних іграх.'
+      },
+      {
+        id: 'cpu_flagship',
+        name: 'Флагманський SoC',
+        tier: 3,
+        unlockedByDefault: false,
+        rpCost: 70,
+        unlockCash: 18000,
+        unitCost: 88,
+        devCost: 4500,
+        devWeeks: 2.0,
+        score: 76,
+        desc: 'Топова продуктивність та швидка обробка фото й відео.'
+      },
+      {
+        id: 'cpu_neural',
+        name: 'Власний чіп Neural X',
+        tier: 4,
+        unlockedByDefault: false,
+        rpCost: 165,
+        unlockCash: 60000,
+        unitCost: 135,
+        devCost: 9500,
+        devWeeks: 2.5,
+        score: 94,
+        desc: 'Власна архітектура з виділеним нейропроцесором.'
+      },
+      {
+        id: 'cpu_quantum',
+        name: 'NPU Pro Ultra',
+        tier: 5,
+        unlockedByDefault: false,
+        rpCost: 280,
+        unlockCash: 130000,
+        unitCost: 190,
+        devCost: 18000,
+        devWeeks: 3.1,
+        score: 100,
+        desc: 'Рекордна потужність для локального ШІ та консольної графіки.'
+      }
+    ],
+
+    camera: [
+      {
+        id: 'cam_8mp',
+        name: '8 МП Одинарна',
+        tier: 1,
+        unlockedByDefault: true,
+        rpCost: 0,
+        unlockCash: 0,
+        unitCost: 14,
+        devCost: 500,
+        devWeeks: 0.9,
+        score: 22,
+        desc: 'Простий модуль для денних знімків і відеодзвінків.'
+      },
+      {
+        id: 'cam_16mp',
+        name: '16 МП Подвійна',
+        tier: 2,
+        unlockedByDefault: false,
+        rpCost: 20,
+        unlockCash: 3500,
+        unitCost: 30,
+        devCost: 1400,
+        devWeeks: 1.2,
+        score: 46,
+        desc: 'Основний сенсор і ширококутний об’єктив із портретним режимом.'
+      },
+      {
+        id: 'cam_48mp',
+        name: '48 МП OIS Потрійна',
+        tier: 3,
+        unlockedByDefault: false,
+        rpCost: 60,
+        unlockCash: 15000,
+        unitCost: 58,
+        devCost: 3400,
+        devWeeks: 1.6,
+        score: 74,
+        desc: 'Оптична стабілізація та якісна нічна зйомка.'
+      },
+      {
+        id: 'cam_108mp',
+        name: '108 МП Перископ',
+        tier: 4,
+        unlockedByDefault: false,
+        rpCost: 145,
+        unlockCash: 50000,
+        unitCost: 98,
+        devCost: 7000,
+        devWeeks: 2.1,
+        score: 92,
+        desc: '5-кратний оптичний зум і деталізація професійного рівня.'
+      },
+      {
+        id: 'cam_200mp',
+        name: '200 МП Pro Cinema',
+        tier: 5,
+        unlockedByDefault: false,
+        rpCost: 255,
+        unlockCash: 115000,
+        unitCost: 148,
+        devCost: 14000,
+        devWeeks: 2.7,
+        score: 100,
+        desc: 'Дюймовий сенсор, 8K-відео та кінематографічний динамічний діапазон.'
+      }
+    ],
+
+    battery: [
+      {
+        id: 'bat_2600',
+        name: '2600 мА·год',
+        tier: 1,
+        unlockedByDefault: true,
+        rpCost: 0,
+        unlockCash: 0,
+        unitCost: 12,
+        devCost: 400,
+        devWeeks: 0.8,
+        score: 24,
+        desc: 'Стандартний акумулятор на один робочий день.'
+      },
+      {
+        id: 'bat_3800',
+        name: '3800 мА·год Швидка зарядка',
+        tier: 2,
+        unlockedByDefault: false,
+        rpCost: 18,
+        unlockCash: 3000,
+        unitCost: 24,
+        devCost: 1100,
+        devWeeks: 1.1,
+        score: 50,
+        desc: 'Швидке поповнення заряду до 50% за 25 хвилин.'
+      },
+      {
+        id: 'bat_4800',
+        name: '4800 мА·год + Бездротова',
+        tier: 3,
+        unlockedByDefault: false,
+        rpCost: 58,
+        unlockCash: 14000,
+        unitCost: 42,
+        devCost: 2600,
+        devWeeks: 1.5,
+        score: 76,
+        desc: 'Впевнені півтора дня автономності та бездротова зарядка.'
+      },
+      {
+        id: 'bat_5500',
+        name: '5500 мА·год Кремній-вуглецева',
+        tier: 4,
+        unlockedByDefault: false,
+        rpCost: 135,
+        unlockCash: 45000,
+        unitCost: 68,
+        devCost: 5500,
+        devWeeks: 1.9,
+        score: 98,
+        desc: 'Висока щільність енергії в тонкому корпусі та 100W зарядка.'
+      }
+    ]
+  },
+
+  FEATURES: [
+    {
+      id: 'feat_fp',
+      name: 'Сканер відбитків',
+      unlockedByDefault: true,
+      rpCost: 0,
+      unlockCash: 0,
+      unitCost: 8,
+      devCost: 400,
+      score: 16,
+      desc: 'Швидке розблокування дотиком.'
+    },
+    {
+      id: 'feat_nfc',
+      name: 'NFC оплата',
+      unlockedByDefault: false,
+      rpCost: 15,
+      unlockCash: 2500,
+      unitCost: 7,
+      devCost: 600,
+      score: 18,
+      desc: 'Безконтактні платежі смартфоном.'
+    },
+    {
+      id: 'feat_stereo',
+      name: 'Стереодинаміки',
+      unlockedByDefault: false,
+      rpCost: 20,
+      unlockCash: 3000,
+      unitCost: 10,
+      devCost: 700,
+      score: 16,
+      desc: 'Об’ємний звук для музики та ігор.'
+    },
+    {
+      id: 'feat_ip68',
+      name: 'Водозахист IP68',
+      unlockedByDefault: false,
+      rpCost: 45,
+      unlockCash: 10000,
+      unitCost: 18,
+      devCost: 1800,
+      score: 22,
+      desc: 'Захист від води та пилу на глибині до 1.5 м.'
+    },
+    {
+      id: 'feat_5g',
+      name: '5G модем',
+      unlockedByDefault: false,
+      rpCost: 68,
+      unlockCash: 18000,
+      unitCost: 24,
+      devCost: 2400,
+      score: 24,
+      desc: 'Надшвидкий мобільний інтернет нового покоління.'
+    },
+    {
+      id: 'feat_ai',
+      name: 'ШІ-асистент',
+      unlockedByDefault: false,
+      rpCost: 110,
+      unlockCash: 32000,
+      unitCost: 15,
+      devCost: 3500,
+      score: 26,
+      desc: 'Розумна обробка тексту, переклад і покращення фото.'
+    },
+    {
+      id: 'feat_sat',
+      name: 'Супутниковий зв’язок',
+      unlockedByDefault: false,
+      rpCost: 180,
+      unlockCash: 65000,
+      unitCost: 32,
+      devCost: 6000,
+      score: 28,
+      desc: 'Екстрені повідомлення навіть без покриття мережі.'
+    }
+  ],
+
+  BODY_COLORS: [
+    { id: 'obsidian', name: 'Графітовий чорний', hex: '#262b33', darkHex: '#15191f', highlightHex: '#4b5563' },
+    { id: 'silver', name: 'Сріблястий', hex: '#d8dee6', darkHex: '#9aa5b4', highlightHex: '#ffffff' },
+    { id: 'cobalt', name: 'Глибокий синій', hex: '#1e40af', darkHex: '#172554', highlightHex: '#60a5fa' },
+    { id: 'sage', name: 'Шавлієвий зелений', hex: '#3f6251', darkHex: '#263d32', highlightHex: '#6ee7b7' },
+    { id: 'sand', name: 'Титановий беж', hex: '#c8bfb0', darkHex: '#8c8375', highlightHex: '#f3efe6' },
+    { id: 'burgundy', name: 'Бордовий', hex: '#7f1d1d', darkHex: '#450a0a', highlightHex: '#f87171' },
+    { id: 'sky', name: 'Небесно-блакитний', hex: '#60a5fa', darkHex: '#2563eb', highlightHex: '#dbeafe' }
+  ],
+
+  CAMERA_LAYOUTS: [
+    { id: 'single', name: '1 об’єктив', lensCount: 1 },
+    { id: 'dual', name: '2 вертикально', lensCount: 2 },
+    { id: 'triple', name: '3 квадратом', lensCount: 3 },
+    { id: 'bar', name: 'Панель 4', lensCount: 4 }
+  ],
+
+  MARKETING_CAMPAIGNS: [
+    { id: 'none', name: 'Без реклами', cost: 0, hype: 0, demandMult: 1.0, desc: 'Покладаємось лише на огляди та фанатів.' },
+    { id: 'social', name: 'Таргет у соцмережах', cost: 2000, hype: 18, demandMult: 1.25, desc: '+25% стартового попиту' },
+    { id: 'bloggers', name: 'Техноблогери', cost: 7500, hype: 42, demandMult: 1.55, desc: '+55% попиту та швидке зростання фанатів' },
+    { id: 'billboards', name: 'Медіа та білборди', cost: 22000, hype: 75, demandMult: 1.95, desc: '+95% попиту в перші тижні' },
+    { id: 'keynote', name: 'Глобальна презентація', cost: 65000, hype: 130, demandMult: 2.6, desc: '+160% попиту та потужний ефект бренду' }
+  ],
+
+  EMPLOYEE_ROLES: {
+    engineer: {
+      id: 'engineer',
+      label: 'Інженер',
+      color: '#2563eb',
+      salaryRange: [750, 1450],
+      hireCostBase: 1800,
+      desc: 'Прискорює розробку, додає технічної якості та виправляє баги.'
+    },
+    designer: {
+      id: 'designer',
+      label: 'Дизайнер',
+      color: '#d97706',
+      salaryRange: [700, 1350],
+      hireCostBase: 1700,
+      desc: 'Підвищує оцінку дизайну, ергономіки та привабливості смартфонів.'
+    },
+    marketer: {
+      id: 'marketer',
+      label: 'Маркетолог',
+      color: '#16a34a',
+      salaryRange: [650, 1300],
+      hireCostBase: 1600,
+      desc: 'Збільшує щотижневі продажі та приплив нових фанатів.'
+    },
+    researcher: {
+      id: 'researcher',
+      label: 'Дослідник R&D',
+      color: '#7c3aed',
+      salaryRange: [850, 1650],
+      hireCostBase: 2200,
+      desc: 'Щотижня генерує додаткові очки досліджень (RP).'
+    }
+  },
+
+  UKRAINIAN_NAMES: {
+    first: [
+      'Олександр', 'Максим', 'Дмитро', 'Андрій', 'Артем', 'Іван', 'Тарас', 'Богдан',
+      'Олена', 'Анна', 'Марія', 'Катерина', 'Ірина', 'Софія', 'Наталія', 'Вікторія'
+    ],
+    last: [
+      'Коваленко', 'Бондаренко', 'Ткаченко', 'Мельник', 'Шевченко', 'Кравченко',
+      'Олійник', 'Савченко', 'Лисенко', 'Романенко', 'Мороз', 'Павленко', 'Гриценко'
+    ]
+  },
+
+  COMPETITORS: [
+    { id: 'fruittech', name: 'FruitTech', color: '#334155', baseShare: 28, prefixes: ['FruitPhone', 'iFruit'] },
+    { id: 'samsong', name: 'Samsong', color: '#2563eb', baseShare: 31, prefixes: ['Galaxy S', 'Galaxy A'] },
+    { id: 'miwave', name: 'MiWave', color: '#ea580c', baseShare: 24, prefixes: ['MiNote', 'Wave Pro'] },
+    { id: 'pixa', name: 'Pixa', color: '#16a34a', baseShare: 17, prefixes: ['Pixa', 'Pixa Lite'] }
+  ],
+
+  TRENDS: [
+    {
+      id: 'balanced',
+      name: 'Збалансований попит',
+      desc: 'Усі сегменти ринку зростають рівномірно.',
+      boosts: { budget: 1.0, midrange: 1.0, flagship: 1.0, gaming: 1.0, camera: 1.0 }
+    },
+    {
+      id: 'camera_boom',
+      name: 'Бум мобільної фотографії',
+      desc: 'Покупці шукають найкращі камери та камерофони.',
+      boosts: { budget: 0.9, midrange: 1.05, flagship: 1.1, gaming: 0.9, camera: 1.45 }
+    },
+    {
+      id: 'mobile_esports',
+      name: 'Хвиля мобільного геймінгу',
+      desc: 'Підвищений попит на потужні процесори та ігрові моделі.',
+      boosts: { budget: 0.95, midrange: 1.05, flagship: 1.05, gaming: 1.45, camera: 0.9 }
+    },
+    {
+      id: 'value_wave',
+      name: 'Економічний прагматизм',
+      desc: 'Споживачі надають перевагу бюджетному та середньому класу.',
+      boosts: { budget: 1.38, midrange: 1.22, flagship: 0.78, gaming: 0.9, camera: 0.92 }
+    },
+    {
+      id: 'luxury_cycle',
+      name: 'Сезон оновлення флагманів',
+      desc: 'Високий попит на преміальні смартфони й нові технології.',
+      boosts: { budget: 0.85, midrange: 1.0, flagship: 1.42, gaming: 1.1, camera: 1.2 }
+    }
+  ],
+
+  EVENTS: [
+    {
+      id: 'chip_shortage',
+      title: 'Дефіцит напівпровідників',
+      desc: 'Через перевантаження фабрик у постачальників бракує процесорів. Вам пропонують термінову партію з націнкою або затримку.',
+      choices: [
+        { label: 'Викупити резервну партію (-$4,500)', hint: '+12 до репутації, стабільні продажі', effect: { cash: -4500, rep: 12, fans: 40 } },
+        { label: 'Почекати стандартну поставку', hint: '-10% тимчасового хайпу активних моделей', effect: { hypeMult: 0.85, rep: -3 } }
+      ]
+    },
+    {
+      id: 'viral_review',
+      title: 'Вірусний відеоогляд',
+      desc: 'Відомий техноблогер несподівано зняв чесний огляд вашого бренду і відзначив високу якість збірки.',
+      choices: [
+        { label: 'Підтримати промокодами для глядачів (-$2,000)', hint: '+160 фанатів, +10 репутації', effect: { cash: -2000, fans: 160, rep: 10, hypeAdd: 25 } },
+        { label: 'Подякувати публічно без витрат', hint: '+75 фанатів, +4 репутації', effect: { fans: 75, rep: 4 } }
+      ]
+    },
+    {
+      id: 'rnd_grant',
+      title: 'Технологічний грант',
+      desc: 'Інноваційний фонд готовий підтримати українських розробників мобільних технологій.',
+      choices: [
+        { label: 'Спрямувати грант у R&D', hint: '+35 RP для досліджень', effect: { rp: 35 } },
+        { label: 'Взяти фінансову компенсацію', hint: '+$6,000 на рахунок компанії', effect: { cash: 6000 } }
+      ]
+    },
+    {
+      id: 'carrier_deal',
+      title: 'Пропозиція від мобільного оператора',
+      desc: 'Великий оператор хоче продавати ваші смартфони в мережі фірмових магазинів по всій країні.',
+      choices: [
+        { label: 'Підписати партнерство (-$5,000 на логістику)', hint: '+180 фанатів, +35 хайпу активним моделям', effect: { cash: -5000, fans: 180, hypeAdd: 35, rep: 8 } },
+        { label: 'Зосередитись на онлайн-продажах', hint: '+$1,500 економії маркетингу', effect: { cash: 1500 } }
+      ]
+    },
+    {
+      id: 'design_award',
+      title: 'Номінація на премію дизайну',
+      desc: 'Вашу студію запросили на щорічну виставку промислового дизайну смартфонів.',
+      choices: [
+        { label: 'Взяти участь зі стендом (-$3,000)', hint: '+15 репутації, +110 фанатів', effect: { cash: -3000, rep: 15, fans: 110 } },
+        { label: 'Відправити лише цифрове портфоліо', hint: '+5 репутації, +10 RP', effect: { rep: 5, rp: 10 } }
+      ]
+    },
+    {
+      id: 'battery_audit',
+      title: 'Позапланова перевірка акумуляторів',
+      desc: 'Інженери помітили незначний нагрів під час швидкої зарядки в одній із тестових партій.',
+      choices: [
+        { label: 'Випустити оновлення контролера (-$2,500)', hint: '+8 репутації, довіра покупців зростає', effect: { cash: -2500, rep: 8, fans: 30 } },
+        { label: 'Залишити без змін (ризик)', hint: '-8 репутації', effect: { rep: -8 } }
+      ]
+    }
+  ],
+
+  CRITICS: ['ТехноОгляд', 'ГаджетUA', 'МобілЕксперт', 'СмартТест'],
+
+  MODEL_NAME_PREFIXES: ['One', 'Air', 'Pulse', 'Edge', 'Spark', 'Core', 'Aura', 'Prime', 'Vibe', 'Apex'],
+  MODEL_NAME_SUFFIXES: ['', 'Pro', 'Max', 'Lite', 'Plus', 'Ultra', 'SE', '2', '3', 'X'],
+
+  LOGO_SHAPES: [
+    { id: 'rounded', name: 'Квадрат' },
+    { id: 'circle', name: 'Коло' },
+    { id: 'hex', name: 'Шестикутник' },
+    { id: 'shield', name: 'Щит' }
+  ],
+
+  LOGO_ICONS: [
+    { id: 'spark', name: 'Зірка' },
+    { id: 'bolt', name: 'Блискавка' },
+    { id: 'diamond', name: 'Діамант' },
+    { id: 'crown', name: 'Корона' },
+    { id: 'wave', name: 'Хвиля' },
+    { id: 'orbit', name: 'Орбіта' },
+    { id: 'leaf', name: 'Лист' },
+    { id: 'cube', name: 'Куб' },
+    { id: 'none', name: 'Лише текст' }
+  ],
+
+  LOGO_PRESETS: [
+    { id: 'preset_spark', name: 'Іскра', kind: 'vector', shape: 'rounded', bgColor: '#2563eb', fgColor: '#ffffff', icon: 'spark', text: '' },
+    { id: 'preset_bolt', name: 'Імпульс', kind: 'vector', shape: 'rounded', bgColor: '#dc2626', fgColor: '#ffffff', icon: 'bolt', text: '' },
+    { id: 'preset_diamond', name: 'Кристал', kind: 'vector', shape: 'hex', bgColor: '#4f46e5', fgColor: '#ffffff', icon: 'diamond', text: '' },
+    { id: 'preset_crown', name: 'Преміум', kind: 'vector', shape: 'shield', bgColor: '#d97706', fgColor: '#ffffff', icon: 'crown', text: '' },
+    { id: 'preset_wave', name: 'Хвиля', kind: 'vector', shape: 'circle', bgColor: '#0284c7', fgColor: '#ffffff', icon: 'wave', text: '' },
+    { id: 'preset_orbit', name: 'Орбіта', kind: 'vector', shape: 'circle', bgColor: '#334155', fgColor: '#38bdf8', icon: 'orbit', text: '' },
+    { id: 'preset_leaf', name: 'Еко', kind: 'vector', shape: 'rounded', bgColor: '#16a34a', fgColor: '#ffffff', icon: 'leaf', text: '' },
+    { id: 'preset_cube', name: 'Куб', kind: 'vector', shape: 'hex', bgColor: '#7c3aed', fgColor: '#ffffff', icon: 'cube', text: '' }
+  ]
+};

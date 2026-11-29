@@ -1,0 +1,1964 @@
+window.PhoneTycoon = window.PhoneTycoon || {};
+
+window.PhoneTycoon.UI = (function () {
+  const DATA = window.PhoneTycoon.DATA;
+  const Engine = window.PhoneTycoon.Engine;
+  const Audio = window.PhoneTycoon.Audio;
+  const PhoneRenderer = window.PhoneTycoon.PhoneRenderer;
+  const OfficeRenderer = window.PhoneTycoon.OfficeRenderer;
+  const ChartRenderer = window.PhoneTycoon.ChartRenderer;
+  const LogoRenderer = window.PhoneTycoon.LogoRenderer;
+
+  let activeTab = 'models';
+  let activeRndSubtab = 'components';
+  let selectedStartColor = DATA.BRAND_COLORS[0].hex;
+  let selectedStartLogo = JSON.parse(JSON.stringify(DATA.LOGO_PRESETS[0]));
+  let startCustomLogos = [];
+
+  // Logo Modal State
+  let logoModalContext = 'game'; // 'start' | 'game'
+  let logoModalMode = 'pick'; // 'pick' | 'builder' | 'draw'
+  let logoBuilderDraft = null;
+  let logoDrawMeta = { name: 'Малюнок 1', shape: 'rounded', bgColor: '#2563eb', brushColor: '#ffffff', brushSize: 8, eraser: false };
+  let isDrawingLogo = false;
+  let lastDrawPt = null;
+
+  // Draft phone config for Creator modal
+  let draft = null;
+  let cpState = null;
+
+  function openCustomPartModal(cat, fromCreator) {
+    const s = Engine.getState();
+    if (!s) return;
+    const icon = (DATA.CATEGORY_ICONS && DATA.CATEGORY_ICONS[cat]) || '';
+    const label = DATA.CATEGORY_LABELS[cat] || cat;
+    const existingCount = ((s.customComponents && s.customComponents[cat]) || []).length + 1;
+    const defaultNames = {
+      screen: 'VisionDisplay ' + existingCount,
+      camera: 'OptiCam ' + existingCount,
+      battery: 'PowerCell ' + existingCount,
+      body: 'AeroShell ' + existingCount,
+      cpu: 'CoreChip ' + existingCount
+    };
+    const defaults = {
+      screen: { name: defaultNames.screen, sizeInch: 6.1, panelType: 'ips', refreshHz: 90 },
+      camera: { name: defaultNames.camera, megapixels: 48, lensCount: 2, ois: false },
+      battery: { name: defaultNames.battery, capacityMah: 4500, chargeWatts: 33, wireless: false },
+      body: { name: defaultNames.body, material: 'alu', slimness: 'slim' },
+      cpu: { name: defaultNames.cpu, cores: 8, clockGhz: 2.6, processNm: 7, gpuTier: 'gaming' }
+    };
+
+    cpState = {
+      cat: cat,
+      fromCreator: !!fromCreator,
+      params: defaults[cat] || { name: defaultNames[cat] }
+    };
+
+    $('cp-title').textContent = icon + ' Створити: ' + label;
+    $('cp-subtitle').textContent = 'Налаштуйте параметри, щоб додати власний компонент у виробництво';
+    $('cp-name').value = cpState.params.name;
+    $('cp-error-msg').textContent = '';
+
+    renderCustomPartFields();
+    updateCustomPartPreview();
+    openModal('modal-custom-part');
+  }
+
+  function addRangeField(container, label, min, max, step, value, unit, onChange) {
+    const row = document.createElement('div');
+    row.className = 'cp-field-row';
+    const head = document.createElement('div');
+    head.className = 'cp-field-head';
+    const lbl = document.createElement('label');
+    lbl.textContent = label + (unit ? ' (' + unit + ')' : '');
+    const num = document.createElement('input');
+    num.type = 'number';
+    num.className = 'cp-inline-num';
+    num.min = min;
+    num.max = max;
+    num.step = step;
+    num.value = value;
+
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = min;
+    slider.max = max;
+    slider.step = step;
+    slider.value = value;
+
+    slider.addEventListener('input', function () {
+      const v = Number(slider.value);
+      num.value = v;
+      onChange(v);
+      updateCustomPartPreview();
+    });
+    num.addEventListener('input', function () {
+      const v = Number(num.value);
+      if (isFinite(v)) {
+        const clamped = Math.max(min, Math.min(max, v));
+        slider.value = clamped;
+        onChange(clamped);
+        updateCustomPartPreview();
+      }
+    });
+
+    head.appendChild(lbl);
+    head.appendChild(num);
+    row.appendChild(head);
+    row.appendChild(slider);
+    container.appendChild(row);
+  }
+
+  function addPillField(container, label, options, currentVal, onChange) {
+    const row = document.createElement('div');
+    row.className = 'cp-field-row';
+    const lbl = document.createElement('label');
+    lbl.textContent = label;
+    lbl.style.fontSize = '12.5px';
+    lbl.style.fontWeight = '600';
+    const pills = document.createElement('div');
+    pills.className = 'pill-grid';
+
+    options.forEach(function (opt) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill' + (currentVal === opt.value ? ' active' : '');
+      btn.textContent = opt.label;
+      btn.addEventListener('click', function () {
+        Audio.play('click');
+        onChange(opt.value);
+        renderCustomPartFields();
+        updateCustomPartPreview();
+      });
+      pills.appendChild(btn);
+    });
+
+    row.appendChild(lbl);
+    row.appendChild(pills);
+    container.appendChild(row);
+  }
+
+  function addCheckField(container, label, checked, onChange) {
+    const lbl = document.createElement('label');
+    lbl.className = 'cp-check-row';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = !!checked;
+    cb.addEventListener('change', function () {
+      onChange(cb.checked);
+      updateCustomPartPreview();
+    });
+    lbl.appendChild(cb);
+    lbl.appendChild(document.createTextNode(label));
+    container.appendChild(lbl);
+  }
+
+  function renderCustomPartFields() {
+    if (!cpState) return;
+    const box = $('cp-fields');
+    box.innerHTML = '';
+    const p = cpState.params;
+    const cat = cpState.cat;
+
+    if (cat === 'screen') {
+      addRangeField(box, 'Діагональ', 5.0, 7.6, 0.1, p.sizeInch, '"', function (v) { p.sizeInch = v; });
+      addPillField(box, 'Тип матриці', [
+        { value: 'lcd', label: 'LCD' },
+        { value: 'ips', label: 'IPS' },
+        { value: 'oled', label: 'OLED' },
+        { value: 'ltpo', label: 'LTPO AMOLED' },
+        { value: 'fold', label: 'Складаний OLED' }
+      ], p.panelType, function (v) { p.panelType = v; });
+      addPillField(box, 'Частота оновлення', [
+        { value: 60, label: '60 Гц' },
+        { value: 90, label: '90 Гц' },
+        { value: 120, label: '120 Гц' },
+        { value: 144, label: '144 Гц' }
+      ], p.refreshHz, function (v) { p.refreshHz = v; });
+    } else if (cat === 'camera') {
+      addRangeField(box, 'Роздільна здатність', 8, 200, 4, p.megapixels, 'МП', function (v) { p.megapixels = v; });
+      addPillField(box, 'Кількість модулів', [
+        { value: 1, label: '1 об’єктив' },
+        { value: 2, label: '2 об’єктиви' },
+        { value: 3, label: '3 об’єктиви' },
+        { value: 4, label: '4 об’єктиви' }
+      ], p.lensCount, function (v) { p.lensCount = v; });
+      addCheckField(box, 'Оптична стабілізація (OIS)', p.ois, function (v) { p.ois = v; });
+    } else if (cat === 'battery') {
+      addRangeField(box, 'Ємність акумулятора', 2500, 7000, 100, p.capacityMah, 'мА·год', function (v) { p.capacityMah = v; });
+      addRangeField(box, 'Потужність зарядки', 15, 120, 5, p.chargeWatts, 'Вт', function (v) { p.chargeWatts = v; });
+      addCheckField(box, 'Підтримка бездротової зарядки', p.wireless, function (v) { p.wireless = v; });
+    } else if (cat === 'body') {
+      addPillField(box, 'Матеріал корпусу', [
+        { value: 'poly', label: 'Полікарбонат' },
+        { value: 'alu', label: 'Алюміній' },
+        { value: 'glass', label: 'Скло + Алюміній' },
+        { value: 'titan', label: 'Титан + Кераміка' }
+      ], p.material, function (v) { p.material = v; });
+      addPillField(box, 'Товщина корпусу', [
+        { value: 'standard', label: 'Стандарт' },
+        { value: 'slim', label: 'Тонкий' },
+        { value: 'ultra', label: 'Ультратонкий' }
+      ], p.slimness, function (v) { p.slimness = v; });
+    } else {
+      addRangeField(box, 'Кількість ядер', 4, 12, 2, p.cores, 'ядер', function (v) { p.cores = v; });
+      addRangeField(box, 'Тактова частота', 1.6, 4.2, 0.1, p.clockGhz, 'ГГц', function (v) { p.clockGhz = v; });
+      addPillField(box, 'Техпроцес', [
+        { value: 14, label: '14 нм' },
+        { value: 7, label: '7 нм' },
+        { value: 5, label: '5 нм' },
+        { value: 3, label: '3 нм' }
+      ], p.processNm, function (v) { p.processNm = v; });
+      addPillField(box, 'Графічний прискорювач', [
+        { value: 'basic', label: 'Базове GPU' },
+        { value: 'gaming', label: 'Ігрове GPU' },
+        { value: 'flagship', label: 'Флагман GPU' }
+      ], p.gpuTier, function (v) { p.gpuTier = v; });
+    }
+  }
+
+  function updateCustomPartPreview() {
+    if (!cpState) return;
+    const s = Engine.getState();
+    const spec = Engine.calcCustomComponent(cpState.cat, cpState.params);
+    $('cp-score').textContent = spec.score + ' / 100 (Рівень ' + spec.tier + ')';
+    $('cp-score-bar').style.width = spec.score + '%';
+    $('cp-unit-cost').textContent = fmtMoney(spec.unitCost) + ' / шт.';
+    $('cp-dev-cost').textContent = fmtMoney(spec.devCost);
+    $('cp-create-cost').textContent = fmtMoney(spec.createCash) + (spec.createRp > 0 ? ' + ' + spec.createRp + ' RP' : ' (0 RP)');
+
+    const canAfford = s && s.cash >= spec.createCash && s.rp >= spec.createRp;
+    $('btn-confirm-cp').disabled = !canAfford;
+    if (!s) {
+      $('cp-error-msg').textContent = '';
+    } else if (s.rp < spec.createRp) {
+      $('cp-error-msg').textContent = 'Бракує RP (потрібно ' + spec.createRp + ' RP)';
+    } else if (s.cash < spec.createCash) {
+      $('cp-error-msg').textContent = 'Бракує грошей (потрібно ' + fmtMoney(spec.createCash) + ')';
+    } else {
+      $('cp-error-msg').textContent = '';
+    }
+  }
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function fmtMoney(n) {
+    const val = Math.round(n || 0);
+    if (val < 0) return '-$' + Math.abs(val).toLocaleString('en-US');
+    return '$' + val.toLocaleString('en-US');
+  }
+
+  function showToast(text, type) {
+    const container = $('toast-container');
+    if (!container) return;
+    const div = document.createElement('div');
+    div.className = 'toast' + (type ? ' toast-' + type : '');
+    div.textContent = text;
+    container.appendChild(div);
+    setTimeout(function () {
+      if (div.parentNode) div.parentNode.removeChild(div);
+    }, 3600);
+  }
+
+  function openModal(id) {
+    const el = $(id);
+    if (el) el.classList.remove('hidden');
+  }
+
+  function closeModal(id) {
+    const el = $(id);
+    if (el) el.classList.add('hidden');
+  }
+
+  function generateRandomModelName(companyName) {
+    const prefix = DATA.MODEL_NAME_PREFIXES[Math.floor(Math.random() * DATA.MODEL_NAME_PREFIXES.length)];
+    const suffix = DATA.MODEL_NAME_SUFFIXES[Math.floor(Math.random() * DATA.MODEL_NAME_SUFFIXES.length)];
+    const shortBrand = (companyName || 'Nova').split(' ')[0].slice(0, 10);
+    return (shortBrand + ' ' + prefix + (suffix ? ' ' + suffix : '')).trim();
+  }
+
+  function buildDefaultDraft() {
+    const s = Engine.getState();
+    const getLastUnlocked = function (cat) {
+      const unlocked = s.unlockedComponents[cat] || [];
+      const list = DATA.COMPONENTS[cat];
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (unlocked.indexOf(list[i].id) !== -1) return list[i].id;
+      }
+      return list[0].id;
+    };
+    return {
+      modelName: generateRandomModelName(s.companyName),
+      segmentId: 'budget',
+      bodyColor: DATA.BODY_COLORS[0].id,
+      cameraLayout: 'dual',
+      bodyId: getLastUnlocked('body'),
+      screenId: getLastUnlocked('screen'),
+      cpuId: getLastUnlocked('cpu'),
+      cameraId: getLastUnlocked('camera'),
+      batteryId: getLastUnlocked('battery'),
+      featureIds: s.unlockedFeatures.slice(0, 2),
+      retailPrice: 190,
+      marketingId: 'none'
+    };
+  }
+
+  // ---- HUD & STAGE RENDER ----
+  function renderHUD() {
+    const s = Engine.getState();
+    if (!s) return;
+
+    if (LogoRenderer && $('hud-logo-canvas')) {
+      LogoRenderer.renderLogoToCanvas($('hud-logo-canvas'), s.logo, 36);
+    }
+    $('hud-company-name').textContent = s.companyName;
+
+    const office = DATA.OFFICE_TIERS[s.officeTier] || DATA.OFFICE_TIERS[0];
+    $('hud-office-label').textContent = office.name + ' • ' + (1 + s.employees.length) + '/' + office.maxStaff + ' місць';
+
+    $('hud-cash').textContent = fmtMoney(s.cash);
+    const deltaEl = $('hud-cash-delta');
+    const net = Math.round(s.lastWeeklyNet || 0);
+    deltaEl.textContent = (net >= 0 ? '+' : '') + fmtMoney(net) + '/тиж';
+    deltaEl.className = 'kpi-delta ' + (net > 0 ? 'pos' : net < 0 ? 'neg' : 'neutral');
+
+    $('hud-rp').textContent = Math.floor(s.rp) + ' RP';
+    $('hud-fans').textContent = s.fans.toLocaleString('en-US');
+    $('hud-share').textContent = Engine.getPlayerMarketSharePct().toFixed(1) + '%';
+
+    const quarter = Math.min(4, Math.floor((s.week - 1) / 13) + 1);
+    $('hud-date').textContent = s.year + ' • Кв. ' + quarter + ' • Тиж. ' + s.week;
+
+    // Speed buttons
+    const speeds = [0, 1, 2, 4];
+    for (let i = 0; i < speeds.length; i++) {
+      const btn = $('btn-speed-' + speeds[i]);
+      const isAct = (speeds[i] === 0 && s.paused) || (!s.paused && s.speed === speeds[i]);
+      if (btn) btn.classList.toggle('active', isAct);
+    }
+
+    // Trend & Rep
+    const trendObj = DATA.TRENDS.find(function (t) { return t.id === s.currentTrend.trendId; }) || DATA.TRENDS[0];
+    $('hud-trend-name').textContent = trendObj.name;
+    $('hud-rep').textContent = s.reputation;
+
+    // Project overlay
+    const projOverlay = $('project-overlay');
+    if (s.activeProject) {
+      projOverlay.classList.remove('hidden');
+      const p = s.activeProject;
+      const pct = Math.min(100, Math.round((p.progress / p.totalWork) * 100));
+      $('proj-phase').textContent = p.phase;
+      $('proj-name').textContent = p.config.modelName;
+      $('proj-stats-text').textContent = 'Дизайн: ' + p.designPts + ' • Тех: ' + p.techPts + ' • Баги: ' + p.bugs;
+      $('proj-pct').textContent = pct + '%';
+      $('proj-bar').style.width = pct + '%';
+
+      const readyBox = $('proj-ready-actions');
+      readyBox.classList.toggle('hidden', !s.pendingRelease);
+      $('btn-create-phone').disabled = true;
+    } else {
+      projOverlay.classList.add('hidden');
+      $('btn-create-phone').disabled = false;
+    }
+
+    // Office upgrade button
+    const nextOffice = DATA.OFFICE_TIERS[s.officeTier + 1];
+    const officeBtn = $('btn-office-upgrade');
+    if (nextOffice) {
+      $('btn-office-text').textContent = nextOffice.name + ' (' + fmtMoney(nextOffice.upgradeCost) + ')';
+      officeBtn.disabled = false;
+    } else {
+      $('btn-office-text').textContent = 'Макс. офіс';
+      officeBtn.disabled = true;
+    }
+
+    // Debt badge
+    const debtBadge = $('hud-debt-badge');
+    if (s.debt > 0) {
+      debtBadge.textContent = fmtMoney(s.debt);
+      debtBadge.classList.remove('hidden');
+    } else {
+      debtBadge.classList.add('hidden');
+    }
+
+    // Detailed stats strip
+    const wStats = Engine.getWeeklyStats();
+    $('stat-weekly-rev').textContent = fmtMoney(wStats.revenue);
+    $('stat-weekly-exp').textContent = fmtMoney(wStats.expenses.total);
+    const expParts = ['Оренда ' + fmtMoney(wStats.expenses.rent)];
+    if (wStats.expenses.salaries > 0) expParts.push('ЗП ' + fmtMoney(wStats.expenses.salaries));
+    if (wStats.expenses.interest > 0) expParts.push('% ' + fmtMoney(wStats.expenses.interest));
+    $('stat-exp-detail').textContent = expParts.join(' • ');
+    $('stat-dev-rp').textContent = '+' + wStats.rpPerWeek + ' RP • ' + wStats.devSpeed + 'x';
+    $('stat-year-tech').textContent = wStats.expectedTech + ' / 100';
+    $('stat-total-sold').textContent = wStats.totalPhonesSold.toLocaleString('en-US') + ' шт.';
+  }
+
+  function renderActiveSales() {
+    const s = Engine.getState();
+    if (!s) return;
+    const container = $('active-sales-list');
+    // Don't destroy active price input while user is typing
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl.tagName === 'INPUT' && container.contains(activeEl)) {
+      return;
+    }
+
+    const activePhones = s.phones.filter(function (p) { return p.active; });
+
+    if (activePhones.length === 0) {
+      $('active-sales-summary').textContent = 'Немає активних моделей у продажу';
+      container.innerHTML = '<div class="empty-inline">Випустіть свій перший смартфон, щоб почати продажі та отримувати щотижневий прибуток.</div>';
+      return;
+    }
+
+    const totalWeekly = activePhones.reduce(function (sum, p) { return sum + p.lastWeekUnits; }, 0);
+    const totalWeeklyRev = activePhones.reduce(function (sum, p) { return sum + p.lastWeekUnits * p.retailPrice; }, 0);
+    $('active-sales-summary').textContent =
+      activePhones.length + ' мод. • ' + totalWeekly.toLocaleString('en-US') + ' шт./тиж (' + fmtMoney(totalWeeklyRev) + ')';
+
+    container.innerHTML = '';
+    for (let i = 0; i < activePhones.length; i++) {
+      const phone = activePhones[i];
+      const card = document.createElement('div');
+      card.className = 'sale-card';
+
+      const canvas = document.createElement('canvas');
+      canvas.className = 'sale-thumb';
+      card.appendChild(canvas);
+
+      const scoreCls = phone.rating >= 7.5 ? 'score-high' : phone.rating >= 5.5 ? 'score-mid' : 'score-low';
+      const unitMargin = phone.retailPrice - phone.unitCost;
+      const weeklyRev = phone.lastWeekUnits * phone.retailPrice;
+      const body = document.createElement('div');
+      body.className = 'sale-body';
+      body.innerHTML =
+        '<div class="sale-top">' +
+          '<strong title="' + phone.config.modelName + '">' + phone.config.modelName + '</strong>' +
+          '<span class="score-pill ' + scoreCls + '">' + phone.rating.toFixed(1) + '</span>' +
+        '</div>' +
+        '<div class="sale-metrics">' +
+          '<span>' + phone.lastWeekUnits + ' шт/тиж (' + fmtMoney(weeklyRev) + ')</span>' +
+          '<span>Маржа: ' + fmtMoney(unitMargin) + '/шт • Всього: ' + fmtMoney(phone.totalProfit) + '</span>' +
+        '</div>' +
+        '<div class="sale-controls">' +
+          '<button class="btn btn-secondary btn-sm" data-act="price-down" data-id="' + phone.id + '">-$20</button>' +
+          '<input type="number" class="sale-price-input" min="50" max="5000" step="1" data-act="price-input" data-id="' + phone.id + '" value="' + phone.retailPrice + '" title="Введіть точну ціну ($)">' +
+          '<button class="btn btn-secondary btn-sm" data-act="price-up" data-id="' + phone.id + '">+$20</button>' +
+          '<button class="btn btn-danger-outline btn-sm" data-act="stop" data-id="' + phone.id + '" title="Зняти з продажу">✕</button>' +
+        '</div>';
+      card.appendChild(body);
+      container.appendChild(card);
+
+      PhoneRenderer.drawPhone(canvas, phone.config, {
+        singleView: true,
+        width: 44,
+        height: 62,
+        brandColor: s.brandColor,
+        companyName: s.companyName
+      });
+    }
+  }
+
+  // ---- RIGHT PANEL TABS ----
+  function renderTabContent() {
+    const s = Engine.getState();
+    if (!s) return;
+    const container = $('tab-content');
+
+    if (activeTab === 'models') {
+      renderModelsTab(container, s);
+    } else if (activeTab === 'rnd') {
+      renderRndTab(container, s);
+    } else if (activeTab === 'team') {
+      renderTeamTab(container, s);
+    } else if (activeTab === 'market') {
+      renderMarketTab(container, s);
+    }
+  }
+
+  function renderModelsTab(container, s) {
+    if (s.phones.length === 0) {
+      container.innerHTML =
+        '<div class="empty-inline">Ви ще не випустили жодного смартфона.<br>Натисніть «+ Створити смартфон», щоб розпочати розробку.</div>';
+      return;
+    }
+
+    const wrap = document.createElement('div');
+    wrap.className = 'list-stack';
+
+    for (let i = 0; i < s.phones.length; i++) {
+      const p = s.phones[i];
+      const seg = DATA.SEGMENTS.find(function (sg) { return sg.id === p.config.segmentId; });
+      const scoreCls = p.rating >= 7.5 ? 'score-high' : p.rating >= 5.5 ? 'score-mid' : 'score-low';
+
+      const order = DATA.COMPONENT_ORDER || ['screen', 'camera', 'battery', 'body', 'cpu'];
+      const hwChips = order.map(function (cat) {
+        const comp = Engine.getComponent(cat, p.config[cat + 'Id']);
+        const icon = (DATA.CATEGORY_ICONS && DATA.CATEGORY_ICONS[cat]) || '';
+        return '<span class="model-hw-chip">' + icon + ' ' + (comp ? comp.name : '') + '</span>';
+      }).join('');
+
+      const card = document.createElement('div');
+      card.className = 'item-card';
+      card.innerHTML =
+        '<div class="item-head">' +
+          '<div>' +
+            '<h4>' + p.config.modelName + ' ' + (p.active ? '<span class="badge badge-good">У продажу</span>' : '<span class="badge badge-warn">Архів</span>') + '</h4>' +
+            '<span class="muted-text">' + (seg ? seg.name : '') + ' • Реліз: ' + p.launchYear + ' Т' + p.launchWeek + ' • На ринку: ' + p.weeksOnMarket + ' тиж.</span>' +
+          '</div>' +
+          '<span class="score-pill ' + scoreCls + '">' + p.rating.toFixed(1) + '/10</span>' +
+        '</div>' +
+        '<div class="model-hw-strip">' + hwChips + '</div>' +
+        '<div class="item-meta">' +
+          '<span>Ціна: <strong>' + fmtMoney(p.retailPrice) + '</strong></span>' +
+          '<span>Собівартість: <strong>' + fmtMoney(p.unitCost) + '</strong></span>' +
+          '<span>Маржа: <strong>' + fmtMoney(p.retailPrice - p.unitCost) + '/шт</strong></span>' +
+          (p.active ? '<span>За тиждень: <strong>' + p.lastWeekUnits + ' шт.</strong></span>' : '') +
+          '<span>Продано: <strong>' + p.totalUnits.toLocaleString('en-US') + ' шт.</strong></span>' +
+          '<span>Виторг: <strong>' + fmtMoney(p.totalRevenue) + '</strong></span>' +
+          '<span>Чистий прибуток: <strong>' + fmtMoney(p.totalProfit) + '</strong></span>' +
+        '</div>';
+      wrap.appendChild(card);
+    }
+
+    container.innerHTML = '';
+    container.appendChild(wrap);
+  }
+
+  function renderRndTab(container, s) {
+    container.innerHTML = '';
+    const subNav = document.createElement('div');
+    subNav.className = 'subtabs-row';
+
+    const tabs = [
+      { id: 'components', label: 'Комплектуючі' },
+      { id: 'features', label: 'Функції' }
+    ];
+    tabs.forEach(function (t) {
+      const btn = document.createElement('button');
+      btn.className = 'chip-btn' + (activeRndSubtab === t.id ? ' active' : '');
+      btn.textContent = t.label;
+      btn.onclick = function () {
+        activeRndSubtab = t.id;
+        renderTabContent();
+      };
+      subNav.appendChild(btn);
+    });
+    container.appendChild(subNav);
+
+    const list = document.createElement('div');
+    list.className = 'list-stack';
+
+    if (activeRndSubtab === 'components') {
+      const cats = DATA.COMPONENT_ORDER || Object.keys(DATA.COMPONENTS);
+      for (let c = 0; c < cats.length; c++) {
+        const cat = cats[c];
+        const items = Engine.getAllComponents(cat);
+        const unlockedList = s.unlockedComponents[cat] || [];
+
+        const headRow = document.createElement('div');
+        headRow.className = 'section-head';
+        headRow.style.marginTop = c === 0 ? '2px' : '8px';
+        headRow.style.marginBottom = '2px';
+        const icon = (DATA.CATEGORY_ICONS && DATA.CATEGORY_ICONS[cat]) || '';
+        const title = document.createElement('h4');
+        title.textContent = icon + ' ' + DATA.CATEGORY_LABELS[cat];
+        const createBtn = document.createElement('button');
+        createBtn.className = 'btn btn-secondary btn-sm';
+        createBtn.textContent = '+ Створити власний';
+        createBtn.onclick = function () {
+          Audio.play('click');
+          openCustomPartModal(cat, false);
+        };
+        headRow.appendChild(title);
+        headRow.appendChild(createBtn);
+        list.appendChild(headRow);
+
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const isUnlocked = unlockedList.indexOf(item.id) !== -1;
+          const prevUnlocked = i === 0 || item.isCustom || unlockedList.indexOf(items[i - 1].id) !== -1;
+          const card = document.createElement('div');
+          card.className = 'item-card' + (isUnlocked ? ' unlocked' : '');
+
+          card.innerHTML =
+            '<div class="item-head">' +
+              '<div>' +
+                '<h4>' + item.name + (item.isCustom ? ' <span class="comp-badge-custom">Власний</span>' : '') + '</h4>' +
+                '<span class="muted-text">' + item.desc + '</span>' +
+              '</div>' +
+              (isUnlocked ? '<span class="badge badge-good">Відкрито</span>' : '<span class="badge badge-warn">Рівень ' + item.tier + '</span>') +
+            '</div>' +
+            '<div class="item-meta">' +
+              '<span>Якість: <strong>' + item.score + '</strong></span>' +
+              '<span>Собівартість: <strong>' + fmtMoney(item.unitCost) + '</strong></span>' +
+              (!isUnlocked ? '<span>Дослідження: <strong>' + item.rpCost + ' RP</strong> + <strong>' + fmtMoney(item.unlockCash) + '</strong></span>' : '') +
+            '</div>';
+
+          if (!isUnlocked) {
+            const actRow = document.createElement('div');
+            actRow.className = 'item-actions';
+            const btn = document.createElement('button');
+            btn.className = 'btn btn-primary btn-sm';
+            const canAfford = s.rp >= item.rpCost && s.cash >= item.unlockCash && prevUnlocked;
+            btn.disabled = !canAfford;
+            btn.textContent = prevUnlocked ? 'Дослідити' : 'Спочатку відкрийте попередній рівень';
+            btn.onclick = function () {
+              const res = Engine.unlockComponent(cat, item.id);
+              if (res.ok) Audio.play('unlock');
+              else {
+                Audio.play('error');
+                showToast(res.error, 'error');
+              }
+            };
+            actRow.appendChild(btn);
+            card.appendChild(actRow);
+          }
+
+          list.appendChild(card);
+        }
+      }
+    } else {
+      for (let i = 0; i < DATA.FEATURES.length; i++) {
+        const feat = DATA.FEATURES[i];
+        const isUnlocked = s.unlockedFeatures.indexOf(feat.id) !== -1;
+        const card = document.createElement('div');
+        card.className = 'item-card' + (isUnlocked ? ' unlocked' : '');
+
+        card.innerHTML =
+          '<div class="item-head">' +
+            '<div>' +
+              '<h4>' + feat.name + '</h4>' +
+              '<span class="muted-text">' + feat.desc + '</span>' +
+            '</div>' +
+            (isUnlocked ? '<span class="badge badge-good">Відкрито</span>' : '') +
+          '</div>' +
+          '<div class="item-meta">' +
+            '<span>Бонус: <strong>+' + feat.score + '</strong></span>' +
+            '<span>У ціну шт.: <strong>+' + fmtMoney(feat.unitCost) + '</strong></span>' +
+            (!isUnlocked ? '<span>Вартість: <strong>' + feat.rpCost + ' RP</strong> + <strong>' + fmtMoney(feat.unlockCash) + '</strong></span>' : '') +
+          '</div>';
+
+        if (!isUnlocked) {
+          const actRow = document.createElement('div');
+          actRow.className = 'item-actions';
+          const btn = document.createElement('button');
+          btn.className = 'btn btn-primary btn-sm';
+          btn.disabled = !(s.rp >= feat.rpCost && s.cash >= feat.unlockCash);
+          btn.textContent = 'Дослідити функцію';
+          btn.onclick = function () {
+            const res = Engine.unlockFeature(feat.id);
+            if (res.ok) Audio.play('unlock');
+            else {
+              Audio.play('error');
+              showToast(res.error, 'error');
+            }
+          };
+          actRow.appendChild(btn);
+          card.appendChild(actRow);
+        }
+        list.appendChild(card);
+      }
+    }
+
+    container.appendChild(list);
+  }
+
+  function renderTeamTab(container, s) {
+    const office = DATA.OFFICE_TIERS[s.officeTier] || DATA.OFFICE_TIERS[0];
+    const exp = Engine.getWeeklyExpenses();
+
+    container.innerHTML = '';
+
+    const summary = document.createElement('div');
+    summary.className = 'card-subtle';
+    summary.innerHTML =
+      '<div class="summary-row"><span>Приміщення:</span><strong>' + office.name + ' (' + (1 + s.employees.length) + '/' + office.maxStaff + ' місць)</strong></div>' +
+      '<div class="summary-row"><span>Оренда офісу:</span><strong>' + fmtMoney(exp.rent) + '/тиж</strong></div>' +
+      '<div class="summary-row"><span>Зарплати команди:</span><strong>' + fmtMoney(exp.salaries) + '/тиж</strong></div>';
+    container.appendChild(summary);
+
+    const hCurr = document.createElement('h4');
+    hCurr.textContent = 'Ваша команда (' + s.employees.length + ')';
+    container.appendChild(hCurr);
+
+    const empList = document.createElement('div');
+    empList.className = 'list-stack';
+
+    if (s.employees.length === 0) {
+      empList.innerHTML = '<div class="muted-text">Поки що ви працюєте самотужки. Найміть першого спеціаліста нижче!</div>';
+    } else {
+      for (let i = 0; i < s.employees.length; i++) {
+        const emp = s.employees[i];
+        const roleMeta = DATA.EMPLOYEE_ROLES[emp.role];
+        const card = document.createElement('div');
+        card.className = 'item-card';
+        card.innerHTML =
+          '<div class="item-head">' +
+            '<div>' +
+              '<h4>' + emp.name + '</h4>' +
+              '<span class="muted-text">' + (roleMeta ? roleMeta.label : emp.role) + ' • Зарплата: ' + fmtMoney(emp.salary) + '/тиж</span>' +
+            '</div>' +
+            '<button class="btn btn-danger-outline btn-sm" data-fire="' + emp.id + '">Звільнити</button>' +
+          '</div>' +
+          '<div class="item-meta">' +
+            '<span>Дизайн: <strong>' + emp.stats.design + '</strong></span>' +
+            '<span>Інженерія: <strong>' + emp.stats.tech + '</strong></span>' +
+            '<span>Маркетинг: <strong>' + emp.stats.marketing + '</strong></span>' +
+            '<span>R&D: <strong>' + emp.stats.research + '</strong></span>' +
+          '</div>';
+        card.querySelector('[data-fire]').onclick = function () {
+          Engine.fireEmployee(emp.id);
+        };
+        empList.appendChild(card);
+      }
+    }
+    container.appendChild(empList);
+
+    const candHeader = document.createElement('div');
+    candHeader.className = 'section-head';
+    candHeader.style.marginTop = '6px';
+    candHeader.innerHTML = '<h4>Кандидати на найм</h4>';
+    const refBtn = document.createElement('button');
+    refBtn.className = 'btn btn-secondary btn-sm';
+    refBtn.textContent = 'Оновити ($500)';
+    refBtn.onclick = function () {
+      const res = Engine.refreshCandidates();
+      if (!res.ok) showToast(res.error, 'error');
+      else Audio.play('click');
+    };
+    candHeader.appendChild(refBtn);
+    container.appendChild(candHeader);
+
+    const candList = document.createElement('div');
+    candList.className = 'list-stack';
+    const hasSpace = 1 + s.employees.length < office.maxStaff;
+
+    for (let i = 0; i < s.candidates.length; i++) {
+      const c = s.candidates[i];
+      const roleMeta = DATA.EMPLOYEE_ROLES[c.role];
+      const card = document.createElement('div');
+      card.className = 'item-card';
+      card.innerHTML =
+        '<div class="item-head">' +
+          '<div>' +
+            '<h4>' + c.name + ' <span class="badge badge-good">' + (roleMeta ? roleMeta.label : c.role) + '</span></h4>' +
+            '<span class="muted-text">' + (roleMeta ? roleMeta.desc : '') + '</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="item-meta">' +
+          '<span>Дизайн: <strong>' + c.stats.design + '</strong></span>' +
+          '<span>Тех: <strong>' + c.stats.tech + '</strong></span>' +
+          '<span>Марк.: <strong>' + c.stats.marketing + '</strong></span>' +
+          '<span>R&D: <strong>' + c.stats.research + '</strong></span>' +
+        '</div>' +
+        '<div class="item-actions">' +
+          '<span class="muted-text">Найм: <strong>' + fmtMoney(c.hireCost) + '</strong> • Зарплата: <strong>' + fmtMoney(c.salary) + '/тиж</strong></span>' +
+          '<button class="btn btn-primary btn-sm" ' + (!hasSpace || s.cash < c.hireCost ? 'disabled' : '') + '>Найняти</button>' +
+        '</div>';
+      card.querySelector('button').onclick = function () {
+        const res = Engine.hireEmployee(c.id);
+        if (res.ok) Audio.play('coin');
+        else showToast(res.error, 'error');
+      };
+      candList.appendChild(card);
+    }
+    container.appendChild(candList);
+  }
+
+  function renderMarketTab(container, s) {
+    container.innerHTML = '';
+
+    const wStats = Engine.getWeeklyStats();
+    const kpiGrid = document.createElement('div');
+    kpiGrid.className = 'market-kpi-grid';
+    kpiGrid.innerHTML =
+      '<div class="market-kpi-card"><span class="muted-text">Усього продано</span><strong>' + wStats.totalPhonesSold.toLocaleString('en-US') + ' шт.</strong></div>' +
+      '<div class="market-kpi-card"><span class="muted-text">Загальний виторг</span><strong>' + fmtMoney(wStats.totalRevenueAllTime) + '</strong></div>' +
+      '<div class="market-kpi-card"><span class="muted-text">Тижневий дохід</span><strong>' + fmtMoney(wStats.revenue) + '</strong></div>' +
+      '<div class="market-kpi-card"><span class="muted-text">Тижневі витрати</span><strong>' + fmtMoney(wStats.expenses.total) + '</strong></div>';
+    container.appendChild(kpiGrid);
+
+    // Finance chart box
+    const finBox = document.createElement('div');
+    finBox.className = 'chart-box';
+    finBox.innerHTML = '<h4>Фінанси та прибуток</h4><canvas id="financeChartCanvas" class="chart-canvas"></canvas>';
+    container.appendChild(finBox);
+
+    // Market share chart box
+    const shareBox = document.createElement('div');
+    shareBox.className = 'chart-box';
+    shareBox.innerHTML = '<h4>Частка ринку виробників</h4><canvas id="marketShareCanvas" class="chart-canvas"></canvas>';
+    container.appendChild(shareBox);
+
+    // Competitors summary
+    const compBox = document.createElement('div');
+    compBox.className = 'card-subtle';
+    compBox.innerHTML = '<h4>Останні моделі конкурентів</h4>';
+    const compList = document.createElement('div');
+    compList.className = 'list-stack';
+    compList.style.marginTop = '6px';
+    s.competitors.forEach(function (c) {
+      const row = document.createElement('div');
+      row.className = 'summary-row';
+      row.innerHTML = '<span>' + c.name + '</span><strong>' + c.lastModel + '</strong>';
+      compList.appendChild(row);
+    });
+    compBox.appendChild(compList);
+    container.appendChild(compBox);
+
+    // News feed
+    const newsTitle = document.createElement('h4');
+    newsTitle.textContent = 'Новини індустрії';
+    container.appendChild(newsTitle);
+
+    const newsList = document.createElement('div');
+    newsList.className = 'news-list';
+    for (let i = 0; i < Math.min(8, s.news.length); i++) {
+      const n = document.createElement('div');
+      n.className = 'news-item';
+      n.textContent = s.news[i];
+      newsList.appendChild(n);
+    }
+    container.appendChild(newsList);
+
+    ChartRenderer.drawFinanceChart($('financeChartCanvas'), s.history);
+    ChartRenderer.drawMarketShareChart($('marketShareCanvas'), Engine.getMarketShares());
+  }
+
+  // ---- PHONE CREATOR MODAL ----
+  function openCreatorModal() {
+    const s = Engine.getState();
+    if (!s) return;
+    if (s.activeProject) {
+      showToast('Зараз уже триває розробка іншої моделі.', 'warn');
+      return;
+    }
+    draft = buildDefaultDraft();
+    applySegmentPreset(DATA.SEGMENTS[0]);
+    renderCreatorForm();
+    openModal('modal-creator');
+    requestAnimationFrame(updateCreatorPreview);
+  }
+
+  function pickCategoryComponent(s, cat, mode) {
+    const unlocked = s.unlockedComponents[cat] || [];
+    const available = DATA.COMPONENTS[cat].filter(function (item) {
+      return unlocked.indexOf(item.id) !== -1;
+    });
+    if (available.length === 0) return DATA.COMPONENTS[cat][0].id;
+    if (mode === 'low') return available[0].id;
+    if (mode === 'high') return available[available.length - 1].id;
+    return available[Math.floor((available.length - 1) / 2)].id;
+  }
+
+  function applySegmentPreset(seg) {
+    const s = Engine.getState();
+    draft.segmentId = seg.id;
+    draft.cameraLayout = seg.recommendedLayout || 'dual';
+    draft.retailPrice = Math.round((seg.idealPriceMin + seg.idealPriceMax) / 2 / 10) * 10;
+
+    if (seg.id === 'budget') {
+      draft.bodyId = pickCategoryComponent(s, 'body', 'low');
+      draft.screenId = pickCategoryComponent(s, 'screen', 'low');
+      draft.cpuId = pickCategoryComponent(s, 'cpu', 'low');
+      draft.cameraId = pickCategoryComponent(s, 'camera', 'low');
+      draft.batteryId = pickCategoryComponent(s, 'battery', 'mid');
+    } else if (seg.id === 'flagship') {
+      draft.bodyId = pickCategoryComponent(s, 'body', 'high');
+      draft.screenId = pickCategoryComponent(s, 'screen', 'high');
+      draft.cpuId = pickCategoryComponent(s, 'cpu', 'high');
+      draft.cameraId = pickCategoryComponent(s, 'camera', 'high');
+      draft.batteryId = pickCategoryComponent(s, 'battery', 'high');
+    } else if (seg.id === 'gaming') {
+      draft.bodyId = pickCategoryComponent(s, 'body', 'mid');
+      draft.screenId = pickCategoryComponent(s, 'screen', 'high');
+      draft.cpuId = pickCategoryComponent(s, 'cpu', 'high');
+      draft.cameraId = pickCategoryComponent(s, 'camera', 'low');
+      draft.batteryId = pickCategoryComponent(s, 'battery', 'high');
+    } else if (seg.id === 'camera') {
+      draft.bodyId = pickCategoryComponent(s, 'body', 'high');
+      draft.screenId = pickCategoryComponent(s, 'screen', 'high');
+      draft.cpuId = pickCategoryComponent(s, 'cpu', 'mid');
+      draft.cameraId = pickCategoryComponent(s, 'camera', 'high');
+      draft.batteryId = pickCategoryComponent(s, 'battery', 'mid');
+    } else {
+      draft.bodyId = pickCategoryComponent(s, 'body', 'mid');
+      draft.screenId = pickCategoryComponent(s, 'screen', 'mid');
+      draft.cpuId = pickCategoryComponent(s, 'cpu', 'mid');
+      draft.cameraId = pickCategoryComponent(s, 'camera', 'mid');
+      draft.batteryId = pickCategoryComponent(s, 'battery', 'mid');
+    }
+
+    $('cr-price-slider').value = Math.min(2000, draft.retailPrice);
+    $('cr-price-input').value = draft.retailPrice;
+  }
+
+  function renderCreatorForm() {
+    const s = Engine.getState();
+    $('cr-model-name').value = draft.modelName;
+
+    // Segments
+    const segContainer = $('cr-segments');
+    segContainer.innerHTML = '';
+    DATA.SEGMENTS.forEach(function (seg) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill' + (draft.segmentId === seg.id ? ' active' : '');
+      btn.textContent = seg.name;
+      btn.onclick = function () {
+        Audio.play('click');
+        applySegmentPreset(seg);
+        renderCreatorForm();
+        updateCreatorPreview();
+      };
+      segContainer.appendChild(btn);
+    });
+    const curSeg = DATA.SEGMENTS.find(function (sg) { return sg.id === draft.segmentId; }) || DATA.SEGMENTS[0];
+    $('cr-segment-hint').textContent = curSeg.desc + (curSeg.priorityLabel ? ' • ' + curSeg.priorityLabel : '');
+    $('cr-ideal-range').textContent = 'Оптимум: $' + curSeg.idealPriceMin + '–$' + curSeg.idealPriceMax;
+
+    // Colors
+    const colorContainer = $('cr-colors');
+    colorContainer.innerHTML = '';
+    DATA.BODY_COLORS.forEach(function (c) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'swatch-btn' + (draft.bodyColor === c.id ? ' active' : '');
+      btn.style.background = c.hex;
+      btn.title = c.name;
+      btn.onclick = function () {
+        draft.bodyColor = c.id;
+        renderCreatorForm();
+        updateCreatorPreview();
+      };
+      colorContainer.appendChild(btn);
+    });
+
+    // Camera Layouts
+    const camContainer = $('cr-camera-layouts');
+    camContainer.innerHTML = '';
+    DATA.CAMERA_LAYOUTS.forEach(function (cl) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill' + (draft.cameraLayout === cl.id ? ' active' : '');
+      btn.textContent = cl.name;
+      btn.onclick = function () {
+        draft.cameraLayout = cl.id;
+        renderCreatorForm();
+        updateCreatorPreview();
+      };
+      camContainer.appendChild(btn);
+    });
+
+    // Component cards (Дисплей, Камера, Батарея, Корпус, Процесор)
+    const compSection = $('cr-components');
+    compSection.innerHTML = '';
+    const cats = DATA.COMPONENT_ORDER || ['screen', 'camera', 'battery', 'body', 'cpu'];
+    const prioKeys = curSeg.keyStats || [];
+
+    cats.forEach(function (cat) {
+      const group = document.createElement('div');
+      group.className = 'comp-group';
+
+      const isPriority = prioKeys.indexOf(cat) !== -1;
+      const icon = (DATA.CATEGORY_ICONS && DATA.CATEGORY_ICONS[cat]) || '';
+      const head = document.createElement('div');
+      head.className = 'comp-group-head';
+      head.innerHTML =
+        '<span class="comp-group-title">' + icon + ' ' + DATA.CATEGORY_LABELS[cat] + '</span>' +
+        '<div style="display:flex;align-items:center;gap:6px;">' +
+          (isPriority ? '<span class="comp-priority-tag">★ Важливо для категорії</span>' : '') +
+          '<button type="button" class="btn btn-secondary btn-sm" data-create-cat="' + cat + '">+ Створити</button>' +
+        '</div>';
+      head.querySelector('[data-create-cat]').addEventListener('click', function () {
+        Audio.play('click');
+        openCustomPartModal(cat, true);
+      });
+      group.appendChild(head);
+
+      const grid = document.createElement('div');
+      grid.className = 'comp-cards-grid';
+      const unlocked = s.unlockedComponents[cat] || [];
+      const key = cat + 'Id';
+      const items = Engine.getAllComponents(cat);
+
+      items.forEach(function (item, idx) {
+        const isUnlocked = unlocked.indexOf(item.id) !== -1;
+        const prevUnlocked = idx === 0 || item.isCustom || unlocked.indexOf(items[idx - 1].id) !== -1;
+        const isSelected = draft[key] === item.id;
+
+        const card = document.createElement('div');
+        card.className = 'comp-card' + (isSelected ? ' active' : '') + (!isUnlocked ? ' locked' : '');
+        card.title = item.desc;
+
+        const rightTop = isSelected
+          ? '<span>✓ Обрано</span>'
+          : (isUnlocked ? '<span class="comp-select-hint">Обрати</span>' : '<span>🔒</span>');
+
+        card.innerHTML =
+          '<div class="comp-card-top">' +
+            '<span class="comp-card-tier">' + (item.isCustom ? '<span class="comp-badge-custom">Власний</span>' : ('Рівень ' + item.tier)) + '</span>' +
+            rightTop +
+          '</div>' +
+          '<div class="comp-card-name">' + item.name + '</div>' +
+          '<div class="comp-card-bar"><div class="comp-card-bar-fill" style="width:' + item.score + '%"></div></div>' +
+          '<div class="comp-card-meta">' +
+            '<span>Якість: <strong>' + item.score + '</strong></span>' +
+            '<span>' + (isUnlocked ? '<strong>$' + item.unitCost + '</strong>/шт' : item.rpCost + ' RP • $' + item.unlockCash.toLocaleString('en-US')) + '</span>' +
+          '</div>';
+
+        if (isUnlocked) {
+          card.addEventListener('click', function () {
+            Audio.play('click');
+            draft[key] = item.id;
+            renderCreatorForm();
+            updateCreatorPreview();
+          });
+        } else if (prevUnlocked && s.rp >= item.rpCost && s.cash >= item.unlockCash) {
+          const unlockBtn = document.createElement('button');
+          unlockBtn.type = 'button';
+          unlockBtn.className = 'btn btn-primary btn-sm comp-unlock-btn';
+          unlockBtn.textContent = 'Дослідити';
+          unlockBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            const res = Engine.unlockComponent(cat, item.id);
+            if (res.ok) {
+              Audio.play('unlock');
+              draft[key] = item.id;
+              renderCreatorForm();
+              updateCreatorPreview();
+            } else {
+              Audio.play('error');
+              showToast(res.error, 'error');
+            }
+          });
+          card.appendChild(unlockBtn);
+        }
+
+        grid.appendChild(card);
+      });
+
+      const createCard = document.createElement('button');
+      createCard.type = 'button';
+      createCard.className = 'comp-card-create';
+      createCard.innerHTML = '<strong>+ Створити свій</strong><span>Налаштувати ' + DATA.CATEGORY_LABELS[cat].toLowerCase() + '</span>';
+      createCard.addEventListener('click', function () {
+        Audio.play('click');
+        openCustomPartModal(cat, true);
+      });
+      grid.appendChild(createCard);
+
+      group.appendChild(grid);
+      compSection.appendChild(group);
+    });
+
+    // Features chips
+    const featContainer = $('cr-features');
+    featContainer.innerHTML = '';
+    DATA.FEATURES.forEach(function (feat) {
+      if (s.unlockedFeatures.indexOf(feat.id) === -1) return;
+      const active = draft.featureIds.indexOf(feat.id) !== -1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill' + (active ? ' active' : '');
+      btn.textContent = feat.name + ' (+$' + feat.unitCost + ')';
+      btn.onclick = function () {
+        const idx = draft.featureIds.indexOf(feat.id);
+        if (idx === -1) draft.featureIds.push(feat.id);
+        else draft.featureIds.splice(idx, 1);
+        renderCreatorForm();
+        updateCreatorPreview();
+      };
+      featContainer.appendChild(btn);
+    });
+
+    // Marketing select
+    const mktSel = $('cr-marketing');
+    mktSel.innerHTML = '';
+    DATA.MARKETING_CAMPAIGNS.forEach(function (m) {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.name + (m.cost > 0 ? ' ($' + m.cost.toLocaleString('en-US') + ')' : ' (Безкоштовно)');
+      if (draft.marketingId === m.id) opt.selected = true;
+      mktSel.appendChild(opt);
+    });
+    const curMkt = DATA.MARKETING_CAMPAIGNS.find(function (m) { return m.id === draft.marketingId; }) || DATA.MARKETING_CAMPAIGNS[0];
+    $('cr-marketing-hint').textContent = curMkt.desc;
+
+    $('cr-price-slider').value = Math.min(2000, draft.retailPrice);
+    if (document.activeElement !== $('cr-price-input')) {
+      $('cr-price-input').value = draft.retailPrice;
+    }
+    $('cr-error-msg').textContent = '';
+  }
+
+  function updateCreatorPreview() {
+    if (!draft) return;
+    const s = Engine.getState();
+    draft.modelName = $('cr-model-name').value.trim() || 'Nova One';
+    draft.marketingId = $('cr-marketing').value;
+
+    const curMkt = DATA.MARKETING_CAMPAIGNS.find(function (m) { return m.id === draft.marketingId; }) || DATA.MARKETING_CAMPAIGNS[0];
+    $('cr-marketing-hint').textContent = curMkt.desc;
+
+    const prev = Engine.estimateProjectPreview(draft);
+    const econ = prev.econ;
+    const margin = prev.margin;
+    const marginPct = draft.retailPrice > 0 ? Math.round((margin / draft.retailPrice) * 100) : 0;
+    const seg = DATA.SEGMENTS.find(function (sg) { return sg.id === draft.segmentId; }) || DATA.SEGMENTS[0];
+
+    $('cr-price-slider').value = Math.min(2000, Math.max(50, draft.retailPrice));
+    if (document.activeElement !== $('cr-price-input')) {
+      $('cr-price-input').value = draft.retailPrice;
+    }
+
+    $('cr-unit-cost').textContent = fmtMoney(econ.unitCost);
+    $('cr-dev-cost').textContent = fmtMoney(econ.devCost);
+    $('cr-dev-weeks').textContent = econ.estWeeks + ' тиж.';
+    $('cr-margin').textContent = fmtMoney(margin) + ' (' + marginPct + '%)';
+    $('cr-margin').style.color = margin > 0 ? '#16a34a' : '#dc2626';
+    $('cr-breakeven').textContent = prev.breakEvenUnits ? prev.breakEvenUnits.toLocaleString('en-US') + ' шт.' : 'Неможлива';
+    $('cr-hw-score').textContent = prev.hardwareScore + ' / 100 (потрібно ~' + prev.segmentExpected + ')';
+    $('cr-est-rating').textContent = prev.estRatingMin.toFixed(1) + '–' + prev.estRatingMax.toFixed(1) + ' / 10';
+    $('cr-est-sales').textContent = prev.estFirstWeekUnitsMin + '–' + prev.estFirstWeekUnitsMax + ' шт.';
+
+    const keys = prev.keyStats || [];
+    function specCell(key, label, val) {
+      const isPrio = keys.indexOf(key) !== -1;
+      return '<div class="spec-mini-item' + (isPrio ? ' priority' : '') + '"><span>' + (isPrio ? '★ ' : '') + label + '</span><strong>' + val + '</strong></div>';
+    }
+    $('cr-specs-grid').innerHTML =
+      specCell('cpu', 'ЦП', prev.stats.cpu) +
+      specCell('screen', 'Екран', prev.stats.screen) +
+      specCell('camera', 'Камера', prev.stats.camera) +
+      specCell('battery', 'Батарея', prev.stats.battery) +
+      specCell('body', 'Корпус', prev.stats.body) +
+      specCell('features', 'Функції', prev.stats.features);
+
+    const badge = $('cr-price-badge');
+    if (margin <= 0) {
+      badge.textContent = 'Збиткова ціна!';
+      badge.className = 'badge badge-bad';
+    } else if (draft.retailPrice <= seg.idealPriceMin) {
+      badge.textContent = 'Дуже вигідна';
+      badge.className = 'badge badge-good';
+    } else if (draft.retailPrice <= seg.idealPriceMax) {
+      badge.textContent = 'Оптимальна';
+      badge.className = 'badge badge-good';
+    } else if (draft.retailPrice <= seg.idealPriceMax * 1.25) {
+      badge.textContent = 'Трохи завищена';
+      badge.className = 'badge badge-warn';
+    } else {
+      badge.textContent = 'Надто дорога';
+      badge.className = 'badge badge-bad';
+    }
+
+    PhoneRenderer.drawPhone($('phonePreviewCanvas'), draft, {
+      brandColor: s.brandColor,
+      companyName: s.companyName,
+      logo: s.logo
+    });
+  }
+
+  // ---- RELEASE MODAL ----
+  function showReleaseModal(payload) {
+    if (!payload) return;
+    const s = Engine.getState();
+    const cfg = payload.project.config;
+    const evalRes = payload.evaluation;
+    const mkt = DATA.MARKETING_CAMPAIGNS.find(function (m) { return m.id === cfg.marketingId; });
+
+    $('rel-title').textContent = 'Прем’єра: ' + cfg.modelName;
+    $('rel-subtitle').textContent = 'Критики протестували ваш новий смартфон';
+    $('rel-score-badge').textContent = evalRes.score.toFixed(1);
+    $('rel-hype-text').textContent = 'Стартовий ажіотаж: +' + Math.round((mkt ? mkt.hype : 0) + evalRes.score * 4) + '%';
+
+    const list = $('rel-critics-list');
+    list.innerHTML = '';
+    evalRes.reviews.forEach(function (r) {
+      const scoreCls = r.score >= 7.5 ? 'score-high' : r.score >= 5.5 ? 'score-mid' : 'score-low';
+      const card = document.createElement('div');
+      card.className = 'critic-card';
+      card.innerHTML =
+        '<div class="critic-head">' +
+          '<strong>' + r.critic + '</strong>' +
+          '<span class="score-pill ' + scoreCls + '">' + r.score.toFixed(1) + '</span>' +
+        '</div>' +
+        '<p class="critic-quote">«' + r.quote + '»</p>';
+      list.appendChild(card);
+    });
+
+    openModal('modal-release');
+    Audio.play('launch');
+    requestAnimationFrame(function () {
+      PhoneRenderer.drawPhone($('releasePhoneCanvas'), cfg, {
+        brandColor: s.brandColor,
+        companyName: s.companyName,
+        logo: s.logo
+      });
+    });
+  }
+
+  // ---- EVENT MODAL ----
+  function showEventModal(ev) {
+    if (!ev) return;
+    $('ev-title').textContent = ev.title;
+    $('ev-desc').textContent = ev.desc;
+    const choicesBox = $('ev-choices');
+    choicesBox.innerHTML = '';
+    ev.choices.forEach(function (ch, idx) {
+      const btn = document.createElement('button');
+      btn.className = 'event-choice-btn';
+      btn.innerHTML = '<strong>' + ch.label + '</strong><span class="muted-text">' + ch.hint + '</span>';
+      btn.onclick = function () {
+        Audio.play('click');
+        closeModal('modal-event');
+        Engine.resolveEvent(idx);
+      };
+      choicesBox.appendChild(btn);
+    });
+    Audio.play('event');
+    openModal('modal-event');
+  }
+
+  // ---- BANK MODAL ----
+  function renderBankModal() {
+    const s = Engine.getState();
+    if (!s) return;
+    $('bank-debt').textContent = fmtMoney(s.debt);
+    $('bank-interest').textContent = fmtMoney(Math.round(s.debt * 0.03)) + '/тиж';
+    $('btn-repay-10k').disabled = s.debt <= 0 || s.cash < Math.min(s.debt, 10000);
+    $('btn-repay-all').disabled = s.debt <= 0 || s.cash < s.debt;
+  }
+
+  // ---- LOGO PICKER / CREATOR MODAL ----
+  function getAvailableLogosForContext() {
+    if (logoModalContext === 'game' && Engine.getState()) {
+      return Engine.getAllLogos();
+    }
+    return DATA.LOGO_PRESETS.map(function (p) { return JSON.parse(JSON.stringify(p)); }).concat(startCustomLogos);
+  }
+
+  function getActiveLogoForContext() {
+    const s = Engine.getState();
+    if (logoModalContext === 'game' && s) return s.logo;
+    return selectedStartLogo;
+  }
+
+  function openLogoModal(context, initialMode) {
+    logoModalContext = context || 'game';
+    logoModalMode = initialMode || 'pick';
+    const cur = getActiveLogoForContext() || DATA.LOGO_PRESETS[0];
+    const baseColor = logoModalContext === 'game' && Engine.getState() ? Engine.getState().brandColor : selectedStartColor;
+
+    logoBuilderDraft = {
+      name: 'Мій логотип',
+      kind: 'vector',
+      shape: cur.shape || 'rounded',
+      bgColor: cur.bgColor || baseColor || '#2563eb',
+      fgColor: cur.fgColor || '#ffffff',
+      icon: cur.icon || 'spark',
+      text: cur.text || ''
+    };
+    logoDrawMeta.bgColor = cur.bgColor || baseColor || '#2563eb';
+    logoDrawMeta.shape = cur.shape || 'rounded';
+
+    $('logo-custom-name').value = logoBuilderDraft.name;
+    $('logo-text').value = logoBuilderDraft.text;
+    $('logo-bg-color').value = logoBuilderDraft.bgColor;
+    $('logo-fg-color').value = logoBuilderDraft.fgColor;
+
+    $('logo-draw-name').value = logoDrawMeta.name;
+    $('logo-draw-bg').value = logoDrawMeta.bgColor;
+    $('logo-draw-color').value = logoDrawMeta.brushColor;
+    $('logo-draw-size').value = logoDrawMeta.brushSize;
+    clearDrawCanvas();
+
+    switchLogoMode(logoModalMode);
+    openModal('modal-logo');
+  }
+
+  function switchLogoMode(mode) {
+    logoModalMode = mode;
+    document.querySelectorAll('.logo-mode-btn').forEach(function (b) {
+      b.classList.toggle('active', b.getAttribute('data-logo-mode') === mode);
+    });
+    $('logo-panel-pick').classList.toggle('hidden', mode !== 'pick');
+    $('logo-panel-builder').classList.toggle('hidden', mode !== 'builder');
+    $('logo-panel-draw').classList.toggle('hidden', mode !== 'draw');
+
+    $('btn-save-logo').classList.toggle('hidden', mode === 'pick');
+
+    if (mode === 'pick') renderLogoPickGrid();
+    else if (mode === 'builder') {
+      renderLogoBuilderControls();
+      requestAnimationFrame(updateLogoBuilderPreview);
+    } else if (mode === 'draw') {
+      renderLogoDrawControls();
+      requestAnimationFrame(updateDrawPreview);
+    }
+  }
+
+  function renderLogoPickGrid() {
+    const grid = $('logo-pick-grid');
+    grid.innerHTML = '';
+    const all = getAvailableLogosForContext();
+    const active = getActiveLogoForContext();
+
+    all.forEach(function (logo) {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      const isAct = active && active.id === logo.id;
+      tile.className = 'logo-tile' + (isAct ? ' active' : '');
+      const cv = document.createElement('canvas');
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'logo-tile-name';
+      nameSpan.textContent = logo.name || 'Лого';
+      tile.appendChild(cv);
+      tile.appendChild(nameSpan);
+
+      if (logo.isCustom) {
+        const tag = document.createElement('span');
+        tag.className = 'comp-badge-custom';
+        tag.textContent = 'Власний';
+        tile.appendChild(tag);
+      }
+
+      tile.addEventListener('click', function () {
+        Audio.play('click');
+        applySelectedLogo(logo);
+        closeModal('modal-logo');
+      });
+
+      grid.appendChild(tile);
+      if (LogoRenderer) LogoRenderer.renderLogoToCanvas(cv, logo, 48);
+    });
+  }
+
+  function applySelectedLogo(logoObj) {
+    if (logoModalContext === 'game' && Engine.getState()) {
+      Engine.setCompanyLogo(logoObj);
+    } else {
+      selectedStartLogo = JSON.parse(JSON.stringify(logoObj));
+      if (logoObj.bgColor) selectedStartColor = logoObj.bgColor;
+      showStartModal(!$('btn-close-start').classList.contains('hidden'));
+    }
+  }
+
+  function renderLogoBuilderControls() {
+    const shapesBox = $('logo-shapes');
+    shapesBox.innerHTML = '';
+    DATA.LOGO_SHAPES.forEach(function (sh) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill' + (logoBuilderDraft.shape === sh.id ? ' active' : '');
+      btn.textContent = sh.name;
+      btn.onclick = function () {
+        Audio.play('click');
+        logoBuilderDraft.shape = sh.id;
+        renderLogoBuilderControls();
+        updateLogoBuilderPreview();
+      };
+      shapesBox.appendChild(btn);
+    });
+
+    const iconsBox = $('logo-icons');
+    iconsBox.innerHTML = '';
+    DATA.LOGO_ICONS.forEach(function (ic) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill' + (logoBuilderDraft.icon === ic.id ? ' active' : '');
+      btn.textContent = ic.name;
+      btn.onclick = function () {
+        Audio.play('click');
+        logoBuilderDraft.icon = ic.id;
+        renderLogoBuilderControls();
+        updateLogoBuilderPreview();
+      };
+      iconsBox.appendChild(btn);
+    });
+
+    const swBox = $('logo-bg-swatches');
+    swBox.innerHTML = '';
+    DATA.BRAND_COLORS.forEach(function (bc) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'swatch-btn' + (logoBuilderDraft.bgColor === bc.hex ? ' active' : '');
+      btn.style.background = bc.hex;
+      btn.onclick = function () {
+        logoBuilderDraft.bgColor = bc.hex;
+        $('logo-bg-color').value = bc.hex;
+        renderLogoBuilderControls();
+        updateLogoBuilderPreview();
+      };
+      swBox.appendChild(btn);
+    });
+  }
+
+  function updateLogoBuilderPreview() {
+    if (!logoBuilderDraft || !LogoRenderer) return;
+    LogoRenderer.renderLogoToCanvas($('logoEditorCanvas'), logoBuilderDraft, 136);
+  }
+
+  function renderLogoDrawControls() {
+    const shapesBox = $('logo-draw-shapes');
+    shapesBox.innerHTML = '';
+    DATA.LOGO_SHAPES.forEach(function (sh) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill' + (logoDrawMeta.shape === sh.id ? ' active' : '');
+      btn.textContent = sh.name;
+      btn.onclick = function () {
+        Audio.play('click');
+        logoDrawMeta.shape = sh.id;
+        renderLogoDrawControls();
+        updateDrawPreview();
+      };
+      shapesBox.appendChild(btn);
+    });
+    $('btn-draw-eraser').classList.toggle('active', !!logoDrawMeta.eraser);
+    if ($('logoDrawCanvas') && $('logoDrawCanvas').parentElement) {
+      $('logoDrawCanvas').parentElement.style.background = logoDrawMeta.bgColor;
+    }
+  }
+
+  function clearDrawCanvas() {
+    const cv = $('logoDrawCanvas');
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    updateDrawPreview();
+  }
+
+  function updateDrawPreview() {
+    const cv = $('logoDrawCanvas');
+    if (!cv || !LogoRenderer) return;
+    const dataUrl = cv.toDataURL('image/png');
+    LogoRenderer.renderLogoToCanvas($('logo-draw-preview'), {
+      kind: 'drawn',
+      shape: logoDrawMeta.shape,
+      bgColor: logoDrawMeta.bgColor,
+      dataUrl: dataUrl
+    }, 56);
+  }
+
+  // ---- START MODAL ----
+  function showStartModal(canCancel) {
+    const colorRow = $('brand-color-picker');
+    colorRow.innerHTML = '';
+    DATA.BRAND_COLORS.forEach(function (bc) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'swatch-btn' + (selectedStartColor === bc.hex ? ' active' : '');
+      btn.style.background = bc.hex;
+      btn.title = bc.name;
+      btn.onclick = function () {
+        selectedStartColor = bc.hex;
+        if (selectedStartLogo && !selectedStartLogo.isCustom) {
+          selectedStartLogo.bgColor = bc.hex;
+        }
+        showStartModal(canCancel);
+      };
+      colorRow.appendChild(btn);
+    });
+
+    // Start logo preview & quick presets
+    if (LogoRenderer && $('start-logo-preview')) {
+      LogoRenderer.renderLogoToCanvas($('start-logo-preview'), selectedStartLogo, 56);
+    }
+    const startGrid = $('start-logo-grid');
+    if (startGrid) {
+      startGrid.innerHTML = '';
+      const startLogos = DATA.LOGO_PRESETS.slice(0, 6).concat(startCustomLogos);
+      startLogos.forEach(function (lg) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'start-logo-mini' + (selectedStartLogo && selectedStartLogo.id === lg.id ? ' active' : '');
+        btn.title = lg.name;
+        const c = document.createElement('canvas');
+        btn.appendChild(c);
+        btn.onclick = function () {
+          Audio.play('click');
+          selectedStartLogo = JSON.parse(JSON.stringify(lg));
+          if (lg.bgColor) selectedStartColor = lg.bgColor;
+          showStartModal(canCancel);
+        };
+        startGrid.appendChild(btn);
+        if (LogoRenderer) LogoRenderer.renderLogoToCanvas(c, lg, 28);
+      });
+    }
+
+    const summary = Engine.getSaveSummary();
+    if (summary) {
+      $('continue-box').classList.remove('hidden');
+      $('continue-summary').textContent =
+        summary.companyName + ' • ' + summary.year + ' (Тиж. ' + summary.week + ') • ' + fmtMoney(summary.cash);
+    } else {
+      $('continue-box').classList.add('hidden');
+    }
+
+    $('btn-close-start').classList.toggle('hidden', !canCancel);
+    openModal('modal-start');
+  }
+
+  // ---- INIT & EVENTS ----
+  function bindEvents() {
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.querySelectorAll('.tab-btn').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        activeTab = btn.getAttribute('data-tab');
+        Audio.play('click');
+        renderTabContent();
+      });
+    });
+
+    // Speed buttons
+    [0, 1, 2, 4].forEach(function (sp) {
+      $('btn-speed-' + sp).addEventListener('click', function () {
+        Audio.play('click');
+        Engine.setSpeed(sp);
+      });
+    });
+
+    // Mute
+    $('btn-mute').addEventListener('click', function () {
+      const next = !Audio.isMuted();
+      Audio.setMuted(next);
+      $('btn-mute').textContent = next ? '🔇' : '🔊';
+    });
+
+    // Menu / Start
+    $('btn-menu').addEventListener('click', function () {
+      Engine.saveGame(false);
+      showStartModal(true);
+    });
+
+    $('btn-close-start').addEventListener('click', function () {
+      closeModal('modal-start');
+    });
+
+    $('btn-start-new').addEventListener('click', function () {
+      const name = $('input-company-name').value.trim() || 'NovaPhone';
+      Audio.play('launch');
+      closeModal('modal-start');
+      Engine.newGame(name, selectedStartColor, selectedStartLogo);
+      OfficeRenderer.init($('officeCanvas'), Engine.getState);
+    });
+    $('btn-start-custom-logo').addEventListener('click', function () {
+      Audio.play('click');
+      openLogoModal('start', 'builder');
+    });
+    $('btn-change-logo').addEventListener('click', function () {
+      Audio.play('click');
+      openLogoModal('game', 'pick');
+    });
+
+    // Logo modal controls
+    $('btn-close-logo').addEventListener('click', function () { closeModal('modal-logo'); });
+    $('btn-cancel-logo').addEventListener('click', function () { closeModal('modal-logo'); });
+    document.querySelectorAll('.logo-mode-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        Audio.play('click');
+        switchLogoMode(btn.getAttribute('data-logo-mode'));
+      });
+    });
+    $('btn-logo-go-builder').addEventListener('click', function () { switchLogoMode('builder'); });
+    $('btn-logo-go-draw').addEventListener('click', function () { switchLogoMode('draw'); });
+
+    $('logo-custom-name').addEventListener('input', function () {
+      if (logoBuilderDraft) logoBuilderDraft.name = $('logo-custom-name').value;
+    });
+    $('logo-text').addEventListener('input', function () {
+      if (logoBuilderDraft) {
+        logoBuilderDraft.text = $('logo-text').value;
+        updateLogoBuilderPreview();
+      }
+    });
+    $('logo-bg-color').addEventListener('input', function () {
+      if (logoBuilderDraft) {
+        logoBuilderDraft.bgColor = $('logo-bg-color').value;
+        updateLogoBuilderPreview();
+      }
+    });
+    $('logo-fg-color').addEventListener('input', function () {
+      if (logoBuilderDraft) {
+        logoBuilderDraft.fgColor = $('logo-fg-color').value;
+        updateLogoBuilderPreview();
+      }
+    });
+
+    // Drawing canvas pointer events
+    const drawCv = $('logoDrawCanvas');
+    function getDrawPos(e) {
+      const rect = drawCv.getBoundingClientRect();
+      return {
+        x: ((e.clientX - rect.left) / rect.width) * drawCv.width,
+        y: ((e.clientY - rect.top) / rect.height) * drawCv.height
+      };
+    }
+    function strokeDrawSegment(from, to) {
+      const ctx = drawCv.getContext('2d');
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = logoDrawMeta.brushSize;
+      if (logoDrawMeta.eraser) {
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.strokeStyle = 'rgba(0,0,0,1)';
+      } else {
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = logoDrawMeta.brushColor;
+      }
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.lineTo(to.x, to.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawCv.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      drawCv.setPointerCapture(e.pointerId);
+      isDrawingLogo = true;
+      lastDrawPt = getDrawPos(e);
+      strokeDrawSegment(lastDrawPt, { x: lastDrawPt.x + 0.1, y: lastDrawPt.y + 0.1 });
+    });
+    drawCv.addEventListener('pointermove', function (e) {
+      if (!isDrawingLogo || !lastDrawPt) return;
+      const pt = getDrawPos(e);
+      strokeDrawSegment(lastDrawPt, pt);
+      lastDrawPt = pt;
+    });
+    function endLogoStroke() {
+      if (!isDrawingLogo) return;
+      isDrawingLogo = false;
+      lastDrawPt = null;
+      updateDrawPreview();
+    }
+    drawCv.addEventListener('pointerup', endLogoStroke);
+    drawCv.addEventListener('pointercancel', endLogoStroke);
+
+    $('logo-draw-color').addEventListener('input', function () {
+      logoDrawMeta.brushColor = $('logo-draw-color').value;
+      logoDrawMeta.eraser = false;
+      $('btn-draw-eraser').classList.remove('active');
+    });
+    $('logo-draw-bg').addEventListener('input', function () {
+      logoDrawMeta.bgColor = $('logo-draw-bg').value;
+      if (drawCv.parentElement) drawCv.parentElement.style.background = logoDrawMeta.bgColor;
+      updateDrawPreview();
+    });
+    $('logo-draw-size').addEventListener('input', function () {
+      logoDrawMeta.brushSize = parseInt($('logo-draw-size').value, 10) || 8;
+    });
+    $('btn-draw-eraser').addEventListener('click', function () {
+      logoDrawMeta.eraser = !logoDrawMeta.eraser;
+      $('btn-draw-eraser').classList.toggle('active', logoDrawMeta.eraser);
+    });
+    $('btn-draw-clear').addEventListener('click', function () {
+      Audio.play('click');
+      clearDrawCanvas();
+    });
+
+    $('btn-save-logo').addEventListener('click', function () {
+      let newLogo = null;
+      if (logoModalMode === 'builder' && logoBuilderDraft) {
+        newLogo = JSON.parse(JSON.stringify(logoBuilderDraft));
+        newLogo.name = $('logo-custom-name').value.trim() || 'Мій логотип';
+        newLogo.kind = 'vector';
+      } else if (logoModalMode === 'draw') {
+        newLogo = {
+          name: $('logo-draw-name').value.trim() || 'Малюнок',
+          kind: 'drawn',
+          shape: logoDrawMeta.shape,
+          bgColor: logoDrawMeta.bgColor,
+          dataUrl: drawCv.toDataURL('image/png')
+        };
+      }
+      if (!newLogo) return;
+
+      Audio.play('unlock');
+      if (logoModalContext === 'game' && Engine.getState()) {
+        Engine.saveCustomLogo(newLogo);
+      } else {
+        newLogo.id = 'logo_start_' + Date.now();
+        newLogo.isCustom = true;
+        startCustomLogos.push(newLogo);
+        selectedStartLogo = JSON.parse(JSON.stringify(newLogo));
+        if (newLogo.bgColor) selectedStartColor = newLogo.bgColor;
+        showStartModal(!$('btn-close-start').classList.contains('hidden'));
+      }
+      closeModal('modal-logo');
+    });
+    $('input-company-name').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') $('btn-start-new').click();
+    });
+
+    $('btn-continue-game').addEventListener('click', function () {
+      if (Engine.loadGame()) {
+        Audio.play('click');
+        closeModal('modal-start');
+        OfficeRenderer.init($('officeCanvas'), Engine.getState);
+      }
+    });
+
+    // Rename
+    $('btn-rename-company').addEventListener('click', function () {
+      const s = Engine.getState();
+      if (!s) return;
+      $('input-rename-company').value = s.companyName;
+      openModal('modal-rename');
+    });
+    $('btn-cancel-rename').addEventListener('click', function () { closeModal('modal-rename'); });
+    $('btn-save-rename').addEventListener('click', function () {
+      Engine.renameCompany($('input-rename-company').value);
+      closeModal('modal-rename');
+    });
+    $('input-rename-company').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') $('btn-save-rename').click();
+    });
+
+    // Stage buttons
+    $('btn-create-phone').addEventListener('click', function () {
+      Audio.play('click');
+      openCreatorModal();
+    });
+
+    $('btn-office-upgrade').addEventListener('click', function () {
+      const res = Engine.upgradeOffice();
+      if (res.ok) Audio.play('launch');
+      else {
+        Audio.play('error');
+        showToast(res.error, 'error');
+      }
+    });
+
+    $('btn-open-bank').addEventListener('click', function () {
+      Audio.play('click');
+      renderBankModal();
+      openModal('modal-bank');
+    });
+    $('btn-close-bank').addEventListener('click', function () { closeModal('modal-bank'); });
+    $('btn-loan-15k').addEventListener('click', function () {
+      const res = Engine.takeLoan(15000);
+      if (!res.ok) showToast(res.error, 'error');
+      else Audio.play('coin');
+      renderBankModal();
+    });
+    $('btn-loan-50k').addEventListener('click', function () {
+      const res = Engine.takeLoan(50000);
+      if (!res.ok) showToast(res.error, 'error');
+      else Audio.play('coin');
+      renderBankModal();
+    });
+    $('btn-repay-10k').addEventListener('click', function () {
+      const res = Engine.repayLoan(10000);
+      if (!res.ok) showToast(res.error, 'error');
+      else Audio.play('click');
+      renderBankModal();
+    });
+    $('btn-repay-all').addEventListener('click', function () {
+      const s = Engine.getState();
+      const res = Engine.repayLoan(s.debt);
+      if (!res.ok) showToast(res.error, 'error');
+      else Audio.play('click');
+      renderBankModal();
+    });
+    $('btn-loan-custom').addEventListener('click', function () {
+      const raw = Math.round(Number($('bank-custom-amount').value));
+      if (!isFinite(raw) || raw < 500) {
+        showToast('Введіть суму від $500.', 'error');
+        return;
+      }
+      const res = Engine.takeLoan(raw);
+      if (!res.ok) showToast(res.error, 'error');
+      else Audio.play('coin');
+      renderBankModal();
+    });
+    $('btn-repay-custom').addEventListener('click', function () {
+      const raw = Math.round(Number($('bank-custom-amount').value));
+      if (!isFinite(raw) || raw <= 0) {
+        showToast('Введіть коректну суму погашення.', 'error');
+        return;
+      }
+      const res = Engine.repayLoan(raw);
+      if (!res.ok) showToast(res.error, 'error');
+      else Audio.play('click');
+      renderBankModal();
+    });
+
+    // Active sales delegated actions
+    $('active-sales-list').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-id');
+      const act = btn.getAttribute('data-act');
+      Audio.play('click');
+      if (act === 'price-down') Engine.updatePhonePrice(id, -20);
+      else if (act === 'price-up') Engine.updatePhonePrice(id, 20);
+      else if (act === 'stop') Engine.discontinuePhone(id);
+    });
+    $('active-sales-list').addEventListener('change', function (e) {
+      const inp = e.target.closest('input[data-act="price-input"]');
+      if (!inp) return;
+      const val = parseInt(inp.value, 10);
+      if (!isFinite(val)) return;
+      Engine.setPhonePrice(inp.getAttribute('data-id'), val);
+    });
+    $('active-sales-list').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && e.target && e.target.getAttribute('data-act') === 'price-input') {
+        e.target.blur();
+      }
+    });
+
+    // Phone Creator controls
+    $('btn-close-creator').addEventListener('click', function () { closeModal('modal-creator'); });
+    $('btn-cancel-creator').addEventListener('click', function () { closeModal('modal-creator'); });
+    $('btn-random-name').addEventListener('click', function () {
+      const s = Engine.getState();
+      $('cr-model-name').value = generateRandomModelName(s ? s.companyName : 'Nova');
+      updateCreatorPreview();
+    });
+    $('cr-model-name').addEventListener('input', updateCreatorPreview);
+    $('cr-price-slider').addEventListener('input', function () {
+      if (!draft) return;
+      draft.retailPrice = parseInt($('cr-price-slider').value, 10) || 200;
+      $('cr-price-input').value = draft.retailPrice;
+      updateCreatorPreview();
+    });
+    $('cr-price-input').addEventListener('input', function () {
+      if (!draft) return;
+      const val = parseInt($('cr-price-input').value, 10);
+      if (isFinite(val)) {
+        draft.retailPrice = Math.max(50, Math.min(5000, val));
+        updateCreatorPreview();
+      }
+    });
+    $('cr-price-input').addEventListener('change', function () {
+      if (!draft) return;
+      const val = parseInt($('cr-price-input').value, 10);
+      draft.retailPrice = isFinite(val) ? Math.max(50, Math.min(5000, val)) : 190;
+      $('cr-price-input').value = draft.retailPrice;
+      updateCreatorPreview();
+    });
+    $('cr-marketing').addEventListener('change', updateCreatorPreview);
+
+    $('btn-launch-dev').addEventListener('click', function () {
+      if (!draft) return;
+      draft.modelName = $('cr-model-name').value.trim() || 'Nova One';
+      const res = Engine.startPhoneProject(draft);
+      if (res.ok) {
+        Audio.play('launch');
+        closeModal('modal-creator');
+      } else {
+        Audio.play('error');
+        $('cr-error-msg').textContent = res.error;
+      }
+    });
+
+    // Release modal
+    $('btn-release-now').addEventListener('click', function () {
+      const s = Engine.getState();
+      if (s && s.pendingRelease) showReleaseModal(s.pendingRelease);
+    });
+    $('btn-confirm-release').addEventListener('click', function () {
+      Audio.play('coin');
+      closeModal('modal-release');
+      Engine.confirmReleasePhone();
+    });
+
+    // Game Over restart
+    $('btn-gameover-restart').addEventListener('click', function () {
+      closeModal('modal-gameover');
+      showStartModal(false);
+    });
+
+    // Custom component modal
+    $('btn-close-cp').addEventListener('click', function () { closeModal('modal-custom-part'); });
+    $('btn-cancel-cp').addEventListener('click', function () { closeModal('modal-custom-part'); });
+    $('cp-name').addEventListener('input', function () {
+      if (cpState) {
+        cpState.params.name = $('cp-name').value;
+      }
+    });
+    $('btn-confirm-cp').addEventListener('click', function () {
+      if (!cpState) return;
+      cpState.params.name = $('cp-name').value.trim();
+      const res = Engine.createCustomComponent(cpState.cat, cpState.params);
+      if (res.ok) {
+        Audio.play('unlock');
+        closeModal('modal-custom-part');
+        if (cpState.fromCreator && draft) {
+          draft[cpState.cat + 'Id'] = res.component.id;
+          renderCreatorForm();
+          updateCreatorPreview();
+        }
+      } else {
+        Audio.play('error');
+        $('cp-error-msg').textContent = res.error;
+      }
+    });
+
+    // Keyboard shortcuts (disabled when typing or when any modal is open)
+    document.addEventListener('keydown', function (e) {
+      const tag = (e.target && e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+      if (document.querySelector('.modal-backdrop:not(.hidden)')) return;
+      if (!Engine.getState()) return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        Engine.togglePause();
+      } else if (e.key === '1') {
+        Engine.setSpeed(1);
+      } else if (e.key === '2') {
+        Engine.setSpeed(2);
+      } else if (e.key === '3') {
+        Engine.setSpeed(4);
+      }
+    });
+  }
+
+  function bindEngineEvents() {
+    Engine.on('stateChange', function () {
+      renderHUD();
+      renderActiveSales();
+      renderTabContent();
+    });
+    Engine.on('projectReady', function (payload) {
+      showReleaseModal(payload);
+    });
+    Engine.on('eventTrigger', function (ev) {
+      showEventModal(ev);
+    });
+    Engine.on('particle', function (p) {
+      OfficeRenderer.spawnParticle(p.text, p.color, p.kind);
+    });
+    Engine.on('toast', function (t) {
+      showToast(t.text, t.type);
+    });
+    Engine.on('bankruptcy', function (s) {
+      $('gameover-summary').innerHTML =
+        '<p>Компанія <strong>' + s.companyName + '</strong> пропрацювала до <strong>' + s.year + ' року</strong>.</p>' +
+        '<p>Випущено моделей: <strong>' + s.phones.length + '</strong> • Продано смартфонів: <strong>' + s.totalPhonesSold.toLocaleString('en-US') + ' шт.</strong></p>';
+      openModal('modal-gameover');
+    });
+  }
+
+  function init() {
+    bindEvents();
+    bindEngineEvents();
+    showStartModal(false);
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+
+  return {
+    init: init
+  };
+})();

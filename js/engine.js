@@ -1,0 +1,1361 @@
+window.PhoneTycoon = window.PhoneTycoon || {};
+
+window.PhoneTycoon.Engine = (function () {
+  const SAVE_KEY = 'phone_tycoon_ua_save_v1';
+  const DATA = window.PhoneTycoon.DATA;
+
+  let state = null;
+  let tickTimer = null;
+  let accumMs = 0;
+  let lastFrameTs = 0;
+
+  const listeners = {
+    stateChange: [],
+    weekTick: [],
+    projectReady: [],
+    eventTrigger: [],
+    particle: [],
+    toast: [],
+    bankruptcy: []
+  };
+
+  function emit(eventName, payload) {
+    const list = listeners[eventName] || [];
+    for (let i = 0; i < list.length; i++) {
+      list[i](payload);
+    }
+  }
+
+  function on(eventName, fn) {
+    if (listeners[eventName]) {
+      listeners[eventName].push(fn);
+    }
+  }
+
+  function findById(list, id) {
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].id === id) return list[i];
+    }
+    return null;
+  }
+
+  function getAllComponents(cat) {
+    const base = DATA.COMPONENTS[cat] || [];
+    const custom = (state && state.customComponents && state.customComponents[cat]) || [];
+    return base.concat(custom);
+  }
+
+  function getComponent(cat, id) {
+    return findById(getAllComponents(cat), id);
+  }
+
+  function getDefaultUnlockedComponents() {
+    const res = {};
+    const cats = Object.keys(DATA.COMPONENTS);
+    for (let i = 0; i < cats.length; i++) {
+      const cat = cats[i];
+      res[cat] = DATA.COMPONENTS[cat]
+        .filter(function (c) { return c.unlockedByDefault; })
+        .map(function (c) { return c.id; });
+    }
+    return res;
+  }
+
+  function getDefaultUnlockedFeatures() {
+    return DATA.FEATURES
+      .filter(function (f) { return f.unlockedByDefault; })
+      .map(function (f) { return f.id; });
+  }
+
+  function randomRange(min, max) {
+    return Math.floor(Math.random() * (max - min + 1)) + min;
+  }
+
+  function generateCandidates(officeTier) {
+    const roles = Object.keys(DATA.EMPLOYEE_ROLES);
+    const hairColors = ['#1e293b', '#451a03', '#78350f', '#92400e', '#475569'];
+    const result = [];
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      const roleKey = roles[i % roles.length];
+      const roleMeta = DATA.EMPLOYEE_ROLES[roleKey];
+      const fName = DATA.UKRAINIAN_NAMES.first[Math.floor(Math.random() * DATA.UKRAINIAN_NAMES.first.length)];
+      const lName = DATA.UKRAINIAN_NAMES.last[Math.floor(Math.random() * DATA.UKRAINIAN_NAMES.last.length)];
+      const skillBonus = officeTier * 8;
+      const stats = {
+        design: roleKey === 'designer' ? randomRange(45, 78) + skillBonus : randomRange(15, 38),
+        tech: roleKey === 'engineer' ? randomRange(48, 82) + skillBonus : randomRange(15, 38),
+        marketing: roleKey === 'marketer' ? randomRange(45, 80) + skillBonus : randomRange(10, 30),
+        research: roleKey === 'researcher' ? randomRange(48, 85) + skillBonus : randomRange(10, 28),
+        speed: randomRange(10, 30) + skillBonus
+      };
+      const avgMain = Math.max(stats.design, stats.tech, stats.marketing, stats.research);
+      const salary = Math.round((roleMeta.salaryRange[0] + (avgMain / 100) * (roleMeta.salaryRange[1] - roleMeta.salaryRange[0])) / 50) * 50;
+      const hireCost = Math.round((roleMeta.hireCostBase + avgMain * 18) / 100) * 100;
+
+      result.push({
+        id: 'cand_' + Date.now() + '_' + i + '_' + Math.floor(Math.random() * 9999),
+        name: fName + ' ' + lName,
+        role: roleKey,
+        stats: stats,
+        salary: salary,
+        hireCost: hireCost,
+        hairColor: hairColors[Math.floor(Math.random() * hairColors.length)]
+      });
+    }
+    return result;
+  }
+
+  function getDefaultLogo(brandColor) {
+    const preset = (DATA.LOGO_PRESETS && DATA.LOGO_PRESETS[0]) || {
+      id: 'preset_spark',
+      name: 'Іскра',
+      kind: 'vector',
+      shape: 'rounded',
+      bgColor: '#2563eb',
+      fgColor: '#ffffff',
+      icon: 'spark',
+      text: ''
+    };
+    const copy = JSON.parse(JSON.stringify(preset));
+    if (brandColor) copy.bgColor = brandColor;
+    return copy;
+  }
+
+  function createInitialState(companyName, brandColor, logoObj) {
+    const cleanCompany = String(companyName == null ? '' : companyName).trim().slice(0, 32) || 'NovaPhone';
+    const initialLogo = logoObj ? JSON.parse(JSON.stringify(logoObj)) : getDefaultLogo(brandColor);
+    const customLogos = initialLogo && initialLogo.isCustom ? [JSON.parse(JSON.stringify(initialLogo))] : [];
+    return {
+      version: 1,
+      started: true,
+      companyName: cleanCompany,
+      brandColor: brandColor || initialLogo.bgColor || '#2563eb',
+      logo: initialLogo,
+      customLogos: customLogos,
+      cash: 25000,
+      debt: 0,
+      rp: 10,
+      fans: 50,
+      reputation: 15,
+      officeTier: 0,
+      year: 2015,
+      week: 1,
+      totalWeeks: 0,
+      speed: 1,
+      paused: false,
+      bankrupt: false,
+      unlockedComponents: getDefaultUnlockedComponents(),
+      customComponents: { screen: [], camera: [], battery: [], body: [], cpu: [] },
+      unlockedFeatures: getDefaultUnlockedFeatures(),
+      employees: [],
+      candidates: generateCandidates(0),
+      activeProject: null,
+      pendingRelease: null,
+      pendingEvent: null,
+      phones: [],
+      competitors: DATA.COMPETITORS.map(function (c) {
+        return {
+          id: c.id,
+          name: c.name,
+          color: c.color,
+          strength: c.baseShare,
+          lastModel: c.prefixes[0] + ' 1'
+        };
+      }),
+      currentTrend: {
+        trendId: 'balanced',
+        weeksLeft: 10
+      },
+      history: [
+        { label: '2015 Т1', cash: 25000, netProfit: 0, revenue: 0, expenses: 0 }
+      ],
+      news: [
+        'Компанія ' + cleanCompany + ' виходить на ринок смартфонів у 2015 році!'
+      ],
+      lastWeeklyNet: 0,
+      lastWeeklyRevenue: 0,
+      lastWeeklyExpenses: 300,
+      nextEventInWeeks: 5,
+      totalPhonesSold: 0,
+      totalRevenueAllTime: 0
+    };
+  }
+
+  function getExpectedTech(s) {
+    const st = s || state;
+    const yearsPassed = (st.year - 2015) + (st.week - 1) / 52;
+    return Math.min(95, 22 + yearsPassed * 9.5);
+  }
+
+  function calcConfigEconomics(config) {
+    const seg = findById(DATA.SEGMENTS, config.segmentId) || DATA.SEGMENTS[0];
+    const body = getComponent('body', config.bodyId) || DATA.COMPONENTS.body[0];
+    const screen = getComponent('screen', config.screenId) || DATA.COMPONENTS.screen[0];
+    const cpu = getComponent('cpu', config.cpuId) || DATA.COMPONENTS.cpu[0];
+    const camera = getComponent('camera', config.cameraId) || DATA.COMPONENTS.camera[0];
+    const battery = getComponent('battery', config.batteryId) || DATA.COMPONENTS.battery[0];
+    const marketing = findById(DATA.MARKETING_CAMPAIGNS, config.marketingId) || DATA.MARKETING_CAMPAIGNS[0];
+
+    let unitCost = body.unitCost + screen.unitCost + cpu.unitCost + camera.unitCost + battery.unitCost;
+    let devCost = body.devCost + screen.devCost + cpu.devCost + camera.devCost + battery.devCost;
+    let baseWeeks = body.devWeeks + screen.devWeeks + cpu.devWeeks + camera.devWeeks + battery.devWeeks;
+
+    const featIds = config.featureIds || [];
+    for (let i = 0; i < featIds.length; i++) {
+      const f = findById(DATA.FEATURES, featIds[i]);
+      if (f) {
+        unitCost += f.unitCost;
+        devCost += f.devCost;
+        baseWeeks += 0.25;
+      }
+    }
+
+    devCost = Math.round((devCost * (seg.devCostMult || 1)) / 50) * 50;
+    baseWeeks = baseWeeks * (seg.devWeeksMult || 1);
+
+    devCost += marketing.cost;
+    const staffFactor = getTeamDevSpeed();
+    const estWeeks = Math.max(2, Math.round(baseWeeks / staffFactor));
+
+    return {
+      unitCost: unitCost,
+      devCost: devCost,
+      baseWork: baseWeeks * 10,
+      estWeeks: estWeeks
+    };
+  }
+
+  function getTeamDevSpeed() {
+    if (!state) return 1.0;
+    let speed = 1.0;
+    for (let i = 0; i < state.employees.length; i++) {
+      const emp = state.employees[i];
+      speed += 0.22 + (emp.stats.speed || 15) / 140;
+      if (emp.role === 'engineer') speed += 0.14;
+    }
+    return speed;
+  }
+
+  function getRpPerWeek() {
+    if (!state) return 1.5;
+    let rpGain = 1.5;
+    for (let i = 0; i < state.employees.length; i++) {
+      const emp = state.employees[i];
+      if (emp.role === 'researcher') {
+        rpGain += 2.2 + (emp.stats.research || 30) / 22;
+      } else {
+        rpGain += 0.35;
+      }
+    }
+    return rpGain;
+  }
+
+  function getMarketingBonus() {
+    if (!state) return 1.0;
+    let marketingBonus = 1.0;
+    for (let i = 0; i < state.employees.length; i++) {
+      const emp = state.employees[i];
+      if (emp.role === 'marketer') {
+        marketingBonus += 0.14 + (emp.stats.marketing || 30) / 220;
+      }
+    }
+    return marketingBonus;
+  }
+
+  function getWeeklyExpenses() {
+    if (!state) return { rent: 0, salaries: 0, interest: 0, total: 0 };
+    const office = DATA.OFFICE_TIERS[state.officeTier] || DATA.OFFICE_TIERS[0];
+    let salaries = 0;
+    for (let i = 0; i < state.employees.length; i++) {
+      salaries += state.employees[i].salary;
+    }
+    const interest = state.debt > 0 ? Math.round(state.debt * 0.03) : 0;
+    return {
+      rent: office.weeklyRent,
+      salaries: salaries,
+      interest: interest,
+      total: office.weeklyRent + salaries + interest
+    };
+  }
+
+  function getWeeklyStats() {
+    if (!state) {
+      return {
+        revenue: 0,
+        expenses: { rent: 0, salaries: 0, interest: 0, total: 0 },
+        netProfit: 0,
+        rpPerWeek: 1.5,
+        devSpeed: 1.0,
+        expectedTech: 22,
+        totalPhonesSold: 0,
+        totalRevenueAllTime: 0
+      };
+    }
+    return {
+      revenue: state.lastWeeklyRevenue || 0,
+      expenses: getWeeklyExpenses(),
+      netProfit: state.lastWeeklyNet || 0,
+      rpPerWeek: Math.round(getRpPerWeek() * 10) / 10,
+      devSpeed: Math.round(getTeamDevSpeed() * 10) / 10,
+      expectedTech: Math.round(getExpectedTech(state)),
+      totalPhonesSold: state.totalPhonesSold || 0,
+      totalRevenueAllTime: state.totalRevenueAllTime || 0
+    };
+  }
+
+  function getMarketShares() {
+    if (!state) return [];
+    let playerSalesScore = 0;
+    for (let i = 0; i < state.phones.length; i++) {
+      const p = state.phones[i];
+      if (p.active) {
+        playerSalesScore += p.lastWeekUnits;
+      }
+    }
+    // Also factor slight brand inertia from fans
+    playerSalesScore += Math.min(80, state.fans * 0.04);
+
+    // Market total baseline ~1600 units/week equivalent
+    const totalCompStrength = state.competitors.reduce(function (sum, c) { return sum + c.strength; }, 0);
+    const playerShare = Math.min(62, (playerSalesScore / (playerSalesScore + 1200)) * 100);
+    const remaining = Math.max(0, 100 - playerShare);
+
+    const list = [
+      {
+        id: 'player',
+        name: state.companyName,
+        color: state.brandColor,
+        share: playerShare,
+        isPlayer: true
+      }
+    ];
+
+    for (let i = 0; i < state.competitors.length; i++) {
+      const c = state.competitors[i];
+      list.push({
+        id: c.id,
+        name: c.name,
+        color: c.color,
+        share: (c.strength / totalCompStrength) * remaining,
+        isPlayer: false
+      });
+    }
+    list.sort(function (a, b) { return b.share - a.share; });
+    return list;
+  }
+
+  function getPlayerMarketSharePct() {
+    const shares = getMarketShares();
+    const p = shares.find(function (s) { return s.isPlayer; });
+    return p ? p.share : 0;
+  }
+
+  function computeHardwareBreakdown(cfg) {
+    const seg = findById(DATA.SEGMENTS, cfg.segmentId) || DATA.SEGMENTS[0];
+    const body = getComponent('body', cfg.bodyId) || DATA.COMPONENTS.body[0];
+    const screen = getComponent('screen', cfg.screenId) || DATA.COMPONENTS.screen[0];
+    const cpu = getComponent('cpu', cfg.cpuId) || DATA.COMPONENTS.cpu[0];
+    const camera = getComponent('camera', cfg.cameraId) || DATA.COMPONENTS.camera[0];
+    const battery = getComponent('battery', cfg.batteryId) || DATA.COMPONENTS.battery[0];
+
+    let featScore = 10;
+    const featIds = cfg.featureIds || [];
+    for (let i = 0; i < featIds.length; i++) {
+      const f = findById(DATA.FEATURES, featIds[i]);
+      if (f) featScore += f.score;
+    }
+    featScore = Math.min(100, featScore);
+
+    const expected = getExpectedTech(state);
+    const segmentExpected = Math.min(98, Math.round(expected * (seg.techMult || 1)));
+    function relScore(raw) {
+      const ratio = raw / Math.max(16, segmentExpected);
+      return Math.max(2.0, Math.min(10.0, 7.6 * Math.pow(ratio, 0.72)));
+    }
+
+    const weightedRel =
+      relScore(cpu.score) * seg.weights.cpu +
+      relScore(camera.score) * seg.weights.camera +
+      relScore(screen.score) * seg.weights.screen +
+      relScore(battery.score) * seg.weights.battery +
+      relScore(body.score) * seg.weights.design +
+      relScore(featScore) * seg.weights.features;
+
+    const hardwareScore = Math.round(
+      cpu.score * seg.weights.cpu +
+      camera.score * seg.weights.camera +
+      screen.score * seg.weights.screen +
+      battery.score * seg.weights.battery +
+      body.score * seg.weights.design +
+      featScore * seg.weights.features
+    );
+
+    let priceMod = 0.2;
+    const midIdeal = (seg.idealPriceMin + seg.idealPriceMax) / 2;
+    if (cfg.retailPrice <= seg.idealPriceMax && cfg.retailPrice >= seg.idealPriceMin) {
+      priceMod = 0.45;
+    } else if (cfg.retailPrice < seg.idealPriceMin) {
+      priceMod = 0.65;
+    } else {
+      const overRatio = (cfg.retailPrice - seg.idealPriceMax) / Math.max(100, midIdeal);
+      priceMod = Math.max(-2.6, -overRatio * 2.2);
+    }
+
+    return {
+      seg: seg,
+      body: body,
+      screen: screen,
+      cpu: cpu,
+      camera: camera,
+      battery: battery,
+      featScore: featScore,
+      expectedTech: expected,
+      segmentExpected: segmentExpected,
+      weightedRel: weightedRel,
+      hardwareScore: hardwareScore,
+      priceMod: priceMod
+    };
+  }
+
+  function computePriceElasticity(retailPrice, seg) {
+    const midPrice = (seg.idealPriceMin + seg.idealPriceMax) / 2;
+    if (retailPrice <= seg.idealPriceMax) {
+      return 1.0 + Math.max(-0.2, (midPrice - retailPrice) / (midPrice * 1.4));
+    }
+    const over = (retailPrice - seg.idealPriceMax) / Math.max(80, midPrice);
+    return Math.max(0.08, 1.0 - over * 1.15);
+  }
+
+  function estimateProjectPreview(cfg) {
+    const econ = calcConfigEconomics(cfg);
+    const hw = computeHardwareBreakdown(cfg);
+    const estPolish = Math.min(1.4, (24 + state.employees.length * 10) / 90);
+    const baseScore = hw.weightedRel + estPolish + hw.priceMod;
+    const estRatingMin = Math.max(1.5, Math.min(9.9, Math.round((baseScore - 0.35) * 10) / 10));
+    const estRatingMax = Math.max(estRatingMin, Math.min(9.9, Math.round((baseScore + 0.35) * 10) / 10));
+
+    const trendObj = findById(DATA.TRENDS, state.currentTrend.trendId) || DATA.TRENDS[0];
+    const trendMult = (trendObj.boosts && trendObj.boosts[hw.seg.id]) || 1.0;
+    const mkt = findById(DATA.MARKETING_CAMPAIGNS, cfg.marketingId) || DATA.MARKETING_CAMPAIGNS[0];
+    const estRatingMid = (estRatingMin + estRatingMax) / 2;
+    const ratingFactor = Math.pow(Math.max(1.5, estRatingMid) / 7.0, 2.15);
+    const fanFactor = 1 + Math.min(3.5, state.fans / 650);
+    const repFactor = 0.85 + (state.reputation / 100) * 0.45;
+    const hypeFactor = 1 + (mkt.hype + estRatingMid * 4) / 100;
+    const priceMult = computePriceElasticity(cfg.retailPrice, hw.seg);
+    const mktTeamBonus = getMarketingBonus();
+
+    const baseFirstWeek =
+      hw.seg.baseDemand * 0.35 * ratingFactor * 1.35 * trendMult *
+      priceMult * fanFactor * repFactor * hypeFactor * mktTeamBonus;
+
+    const estFirstWeekUnitsMin = Math.max(0, Math.round(baseFirstWeek * 0.9));
+    const estFirstWeekUnitsMax = Math.max(estFirstWeekUnitsMin, Math.round(baseFirstWeek * 1.1));
+    const margin = cfg.retailPrice - econ.unitCost;
+    const breakEvenUnits = margin > 0 ? Math.ceil(econ.devCost / margin) : null;
+
+    return {
+      econ: econ,
+      margin: margin,
+      breakEvenUnits: breakEvenUnits,
+      hardwareScore: hw.hardwareScore,
+      expectedTech: Math.round(hw.expectedTech),
+      segmentExpected: hw.segmentExpected,
+      keyStats: hw.seg.keyStats || [],
+      estRatingMin: estRatingMin,
+      estRatingMax: estRatingMax,
+      estFirstWeekUnitsMin: estFirstWeekUnitsMin,
+      estFirstWeekUnitsMax: estFirstWeekUnitsMax,
+      estWeeklyProfitMin: estFirstWeekUnitsMin * margin,
+      estWeeklyProfitMax: estFirstWeekUnitsMax * margin,
+      stats: {
+        cpu: hw.cpu.score,
+        camera: hw.camera.score,
+        screen: hw.screen.score,
+        battery: hw.battery.score,
+        body: hw.body.score,
+        features: hw.featScore
+      }
+    };
+  }
+
+  function evaluateProject(proj) {
+    const cfg = proj.config;
+    const hw = computeHardwareBreakdown(cfg);
+    const seg = hw.seg;
+
+    // Team polish bonus
+    const polishBonus = Math.min(1.4, (proj.designPts + proj.techPts) / 90);
+    const bugPenalty = Math.min(1.8, proj.bugs * 0.25);
+
+    const rawTotal = hw.weightedRel + polishBonus - bugPenalty + hw.priceMod;
+    const finalScore = Math.max(1.5, Math.min(9.9, Math.round(rawTotal * 10) / 10));
+
+    // Find strongest aspect for Ukrainian quotes
+    const aspects = [
+      { key: 'cpu', label: 'продуктивність процесора', val: hw.cpu.score },
+      { key: 'camera', label: 'якість камери', val: hw.camera.score },
+      { key: 'screen', label: 'дисплей', val: hw.screen.score },
+      { key: 'battery', label: 'автономність', val: hw.battery.score },
+      { key: 'body', label: 'матеріали корпусу', val: hw.body.score }
+    ];
+    aspects.sort(function (a, b) { return b.val - a.val; });
+    const bestAspect = aspects[0].label;
+
+    const reviews = DATA.CRITICS.map(function (criticName, idx) {
+      const jitter = ((idx % 2 === 0 ? 1 : -1) * 0.3) + (Math.random() - 0.5) * 0.6;
+      const cScore = Math.max(1.5, Math.min(10.0, Math.round((finalScore + jitter) * 10) / 10));
+      let quote = '';
+      if (cScore >= 8.5) {
+        quote = 'Справжній хіт у сегменті «' + seg.name + '»! Особливо вражає ' + bestAspect + '.';
+      } else if (cScore >= 7.0) {
+        quote = 'Дуже гідний смартфон від ' + state.companyName + '. Гарний баланс і впевнена ' + bestAspect + '.';
+      } else if (cScore >= 5.2) {
+        quote = 'Непогана модель на щодень, але конкуренти вже пропонують сучасніші рішення.';
+      } else {
+        quote = 'Завищена ціна або застаріле залізо заважають цій моделі стати популярною.';
+      }
+      if (cfg.retailPrice > seg.idealPriceMax * 1.25) {
+        quote = 'Технічно цікаво, проте ціна занадто висока для цього класу.';
+      }
+      return {
+        critic: criticName,
+        score: cScore,
+        quote: quote
+      };
+    });
+
+    return {
+      score: finalScore,
+      reviews: reviews
+    };
+  }
+
+  function advanceOneWeek() {
+    if (!state || !state.started || state.bankrupt || state.paused) return;
+    if (state.pendingRelease || state.pendingEvent) return;
+
+    state.totalWeeks += 1;
+    state.week += 1;
+    if (state.week > 52) {
+      state.week = 1;
+      state.year += 1;
+      addNews('Настав ' + state.year + ' рік! Очікування покупців щодо технологій зросли.');
+      emit('toast', { text: 'Вітаємо у ' + state.year + ' році! Покупці чекають на нові технології.', type: 'info' });
+    }
+
+    // 1. RP generation (Founder + Researchers)
+    const rpGain = getRpPerWeek();
+    const wholeRpBefore = Math.floor(state.rp);
+    state.rp += rpGain;
+    if (Math.floor(state.rp) > wholeRpBefore && state.totalWeeks % 2 === 0) {
+      emit('particle', { text: '+' + Math.round(rpGain) + ' RP', color: '#7c3aed', kind: 'work' });
+    }
+
+    // 2. Active Project Progress
+    if (state.activeProject) {
+      const proj = state.activeProject;
+      if (proj.progress < proj.totalWork) {
+        let workGain = 10 * getTeamDevSpeed();
+        proj.progress = Math.min(proj.totalWork, proj.progress + workGain);
+
+        const ratio = proj.progress / proj.totalWork;
+        if (ratio < 0.35) {
+          proj.phase = 'Проєктування';
+          let desAdd = 4 + Math.random() * 3;
+          for (let i = 0; i < state.employees.length; i++) {
+            desAdd += (state.employees[i].stats.design || 15) / 14;
+          }
+          proj.designPts += Math.round(desAdd);
+          emit('particle', { text: '+Дизайн', color: '#d97706', kind: 'work' });
+        } else if (ratio < 0.78) {
+          proj.phase = 'Інженерія';
+          let techAdd = 4 + Math.random() * 3;
+          for (let i = 0; i < state.employees.length; i++) {
+            techAdd += (state.employees[i].stats.tech || 15) / 14;
+          }
+          proj.techPts += Math.round(techAdd);
+          if (Math.random() < 0.45) {
+            proj.bugs += 1;
+          }
+          emit('particle', { text: '+Технології', color: '#2563eb', kind: 'work' });
+        } else {
+          proj.phase = 'Тестування';
+          if (proj.bugs > 0) {
+            const fixed = Math.min(proj.bugs, 1 + Math.floor(state.employees.length / 2));
+            proj.bugs -= fixed;
+            proj.fixedBugs += fixed;
+            emit('particle', { text: 'Баг виправлено', color: '#16a34a', kind: 'work' });
+          } else {
+            proj.techPts += 2;
+            proj.designPts += 2;
+          }
+        }
+
+        if (proj.progress >= proj.totalWork) {
+          proj.phase = 'Готово до релізу';
+          const evalRes = evaluateProject(proj);
+          state.pendingRelease = {
+            project: proj,
+            evaluation: evalRes
+          };
+          state.paused = true;
+          emit('projectReady', state.pendingRelease);
+        }
+      }
+    }
+
+    // 3. Weekly Sales of Active Phones
+    const marketingBonus = getMarketingBonus();
+
+    const trendObj = findById(DATA.TRENDS, state.currentTrend.trendId) || DATA.TRENDS[0];
+    let weeklyRevenue = 0;
+    let weeklyMarginProfit = 0;
+    let weeklyUnitsTotal = 0;
+
+    for (let i = 0; i < state.phones.length; i++) {
+      const phone = state.phones[i];
+      if (!phone.active) {
+        phone.lastWeekUnits = 0;
+        continue;
+      }
+      phone.weeksOnMarket += 1;
+      const seg = findById(DATA.SEGMENTS, phone.config.segmentId) || DATA.SEGMENTS[0];
+      const trendMult = (trendObj.boosts && trendObj.boosts[seg.id]) || 1.0;
+
+      // Lifecycle curve: strong weeks 1-5, steady 6-14, gradual decline 15-28
+      let lifeMult = 1.0;
+      if (phone.weeksOnMarket <= 2) lifeMult = 1.35;
+      else if (phone.weeksOnMarket <= 6) lifeMult = 1.15;
+      else if (phone.weeksOnMarket <= 14) lifeMult = 0.92;
+      else if (phone.weeksOnMarket <= 22) lifeMult = 0.58;
+      else if (phone.weeksOnMarket <= 30) lifeMult = 0.25;
+      else lifeMult = 0.08;
+
+      // Price elasticity
+      const priceMult = computePriceElasticity(phone.retailPrice, seg);
+
+      const ratingFactor = Math.pow(Math.max(1.5, phone.rating) / 7.0, 2.15);
+      const fanFactor = 1 + Math.min(3.5, state.fans / 650);
+      const repFactor = 0.85 + (state.reputation / 100) * 0.45;
+      const hypeFactor = 1 + phone.hype / 100;
+      const noise = 0.92 + Math.random() * 0.16;
+
+      let units = Math.round(
+        seg.baseDemand *
+        0.35 *
+        ratingFactor *
+        lifeMult *
+        trendMult *
+        priceMult *
+        fanFactor *
+        repFactor *
+        hypeFactor *
+        marketingBonus *
+        noise
+      );
+      units = Math.max(0, units);
+
+      const unitMargin = phone.retailPrice - phone.unitCost;
+      const rev = units * phone.retailPrice;
+      const grossProfit = units * unitMargin;
+
+      phone.lastWeekUnits = units;
+      phone.totalUnits += units;
+      phone.totalRevenue += rev;
+      phone.totalProfit += grossProfit;
+      phone.hype = Math.max(0, phone.hype * 0.86);
+
+      weeklyRevenue += rev;
+      weeklyMarginProfit += grossProfit;
+      weeklyUnitsTotal += units;
+
+      // Fans growth from satisfied buyers
+      if (units > 0 && phone.rating >= 6.5) {
+        state.fans += Math.round(units * ((phone.rating - 5.5) * 0.06));
+      }
+    }
+
+    if (weeklyMarginProfit > 0) {
+      emit('particle', { text: '+$' + weeklyMarginProfit.toLocaleString('en-US'), color: '#16a34a', kind: 'money' });
+    }
+
+    state.totalPhonesSold += weeklyUnitsTotal;
+    state.totalRevenueAllTime += weeklyRevenue;
+
+    // 4. Expenses & Cash Update
+    const exp = getWeeklyExpenses();
+    const netProfit = weeklyMarginProfit - exp.total;
+    state.cash += netProfit;
+    state.lastWeeklyNet = netProfit;
+    state.lastWeeklyRevenue = weeklyRevenue;
+    state.lastWeeklyExpenses = exp.total;
+
+    // 5. History snapshot
+    const label = state.year + ' Т' + state.week;
+    state.history.push({
+      label: label,
+      cash: Math.round(state.cash),
+      netProfit: Math.round(netProfit),
+      revenue: Math.round(weeklyRevenue),
+      expenses: Math.round(exp.total)
+    });
+    if (state.history.length > 36) {
+      state.history.shift();
+    }
+
+    // 6. Trends rotation
+    state.currentTrend.weeksLeft -= 1;
+    if (state.currentTrend.weeksLeft <= 0) {
+      const nextTrend = DATA.TRENDS[Math.floor(Math.random() * DATA.TRENDS.length)];
+      state.currentTrend = {
+        trendId: nextTrend.id,
+        weeksLeft: randomRange(10, 14)
+      };
+      addNews('Новий ринковий тренд: ' + nextTrend.name + '.');
+      emit('toast', { text: 'Тренд ринку змінився: ' + nextTrend.name, type: 'info' });
+    }
+
+    // 7. Competitors activity
+    if (state.totalWeeks % 7 === 0) {
+      const comp = state.competitors[Math.floor(Math.random() * state.competitors.length)];
+      const meta = findById(DATA.COMPETITORS, comp.id);
+      const pref = meta.prefixes[Math.floor(Math.random() * meta.prefixes.length)];
+      const gen = (state.year - 2014) + Math.floor(Math.random() * 2);
+      comp.lastModel = pref + ' ' + gen;
+      comp.strength = Math.max(12, Math.min(40, comp.strength + (Math.random() - 0.45) * 3));
+      addNews(comp.name + ' представила новий смартфон ' + comp.lastModel + '.');
+    }
+
+    // 8. Refresh hiring candidates periodically
+    if (state.totalWeeks % 6 === 0) {
+      state.candidates = generateCandidates(state.officeTier);
+    }
+
+    // 9. Random Business Events
+    state.nextEventInWeeks -= 1;
+    if (state.nextEventInWeeks <= 0 && !state.pendingRelease) {
+      state.nextEventInWeeks = randomRange(6, 10);
+      const ev = DATA.EVENTS[Math.floor(Math.random() * DATA.EVENTS.length)];
+      state.pendingEvent = ev;
+      state.paused = true;
+      emit('eventTrigger', ev);
+    }
+
+    // 10. Auto-save every 4 weeks
+    if (state.totalWeeks % 4 === 0) {
+      saveGame(true);
+    }
+
+    // 11. Bankruptcy check (below -$15,000)
+    if (state.cash < -15000) {
+      state.bankrupt = true;
+      state.paused = true;
+      emit('bankruptcy', state);
+    }
+
+    emit('weekTick', state);
+    emit('stateChange', state);
+  }
+
+  function addNews(text) {
+    if (!state) return;
+    state.news.unshift('[' + state.year + ' Т' + state.week + '] ' + text);
+    if (state.news.length > 20) state.news.pop();
+  }
+
+  function startLoop() {
+    if (tickTimer) cancelAnimationFrame(tickTimer);
+    lastFrameTs = performance.now();
+    function loop(ts) {
+      const dt = ts - lastFrameTs;
+      lastFrameTs = ts;
+      if (state && state.started && !state.paused && !state.bankrupt && !state.pendingRelease && !state.pendingEvent) {
+        const msPerWeek = state.speed === 4 ? 450 : state.speed === 2 ? 900 : 1800;
+        accumMs += dt;
+        if (accumMs >= msPerWeek) {
+          accumMs -= msPerWeek;
+          advanceOneWeek();
+        }
+      } else {
+        accumMs = 0;
+      }
+      tickTimer = requestAnimationFrame(loop);
+    }
+    tickTimer = requestAnimationFrame(loop);
+  }
+
+  // Public Actions
+  function newGame(companyName, brandColor, logoObj) {
+    state = createInitialState(companyName, brandColor, logoObj);
+    accumMs = 0;
+    saveGame(true);
+    startLoop();
+    emit('stateChange', state);
+  }
+
+  function saveGame(silent) {
+    if (!state) return false;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+      if (!silent) {
+        emit('toast', { text: 'Гру успішно збережено!', type: 'success' });
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function hasSave() {
+    try {
+      return !!localStorage.getItem(SAVE_KEY);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function getSaveSummary() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return {
+        companyName: parsed.companyName,
+        year: parsed.year,
+        week: parsed.week,
+        cash: parsed.cash,
+        phonesCount: (parsed.phones || []).length
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function loadGame() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return false;
+      state = JSON.parse(raw);
+      if (!state.customComponents) {
+        state.customComponents = { screen: [], camera: [], battery: [], body: [], cpu: [] };
+      }
+      if (!state.logo) {
+        state.logo = getDefaultLogo(state.brandColor);
+      }
+      if (!state.customLogos) {
+        state.customLogos = [];
+      }
+      state.paused = false;
+      accumMs = 0;
+      startLoop();
+      emit('stateChange', state);
+      if (state.pendingRelease) emit('projectReady', state.pendingRelease);
+      if (state.pendingEvent) emit('eventTrigger', state.pendingEvent);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function setSpeed(speed) {
+    if (!state) return;
+    if (speed === 0) {
+      state.paused = true;
+    } else {
+      state.paused = false;
+      state.speed = speed;
+    }
+    emit('stateChange', state);
+  }
+
+  function togglePause() {
+    if (!state) return;
+    state.paused = !state.paused;
+    emit('stateChange', state);
+  }
+
+  function getAllLogos() {
+    const presets = (DATA.LOGO_PRESETS || []).map(function (p) {
+      return JSON.parse(JSON.stringify(p));
+    });
+    const custom = (state && state.customLogos) ? state.customLogos : [];
+    return presets.concat(custom);
+  }
+
+  function setCompanyLogo(logoObj) {
+    if (!state || !logoObj) return;
+    state.logo = JSON.parse(JSON.stringify(logoObj));
+    if (logoObj.bgColor) {
+      state.brandColor = logoObj.bgColor;
+    }
+    saveGame(true);
+    emit('toast', { text: 'Логотип компанії оновлено!', type: 'success' });
+    emit('stateChange', state);
+  }
+
+  function saveCustomLogo(logoObj) {
+    if (!state || !logoObj) return null;
+    const saved = JSON.parse(JSON.stringify(logoObj));
+    saved.id = 'logo_custom_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+    saved.isCustom = true;
+    saved.name = String(saved.name || '').trim().slice(0, 24) || 'Мій логотип';
+    if (!state.customLogos) state.customLogos = [];
+    state.customLogos.push(saved);
+    state.logo = JSON.parse(JSON.stringify(saved));
+    if (saved.bgColor) {
+      state.brandColor = saved.bgColor;
+    }
+    saveGame(true);
+    emit('toast', { text: 'Створено логотип: ' + saved.name, type: 'success' });
+    emit('stateChange', state);
+    return saved;
+  }
+
+  function renameCompany(newName) {
+    if (!state) return;
+    const clean = String(newName == null ? '' : newName).trim().slice(0, 32);
+    if (!clean) return;
+    state.companyName = clean;
+    saveGame(true);
+    emit('stateChange', state);
+  }
+
+  function startPhoneProject(config) {
+    if (!state || state.activeProject) {
+      return { ok: false, error: 'Зараз уже розробляється інша модель.' };
+    }
+    const econ = calcConfigEconomics(config);
+    if (state.cash - econ.devCost < -5000) {
+      return { ok: false, error: 'Недостатньо коштів для старту розробки (потрібно $' + econ.devCost.toLocaleString('en-US') + ').' };
+    }
+    state.cash -= econ.devCost;
+    state.activeProject = {
+      config: JSON.parse(JSON.stringify(config)),
+      unitCost: econ.unitCost,
+      devCost: econ.devCost,
+      progress: 0,
+      totalWork: Math.max(20, econ.baseWork),
+      phase: 'Проєктування',
+      designPts: 0,
+      techPts: 0,
+      bugs: 0,
+      fixedBugs: 0
+    };
+    state.paused = false;
+    saveGame(true);
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function confirmReleasePhone() {
+    if (!state || !state.pendingRelease) return;
+    const rel = state.pendingRelease;
+    const proj = rel.project;
+    const evalRes = rel.evaluation;
+    const marketing = findById(DATA.MARKETING_CAMPAIGNS, proj.config.marketingId) || DATA.MARKETING_CAMPAIGNS[0];
+
+    const phone = {
+      id: 'ph_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      config: proj.config,
+      launchYear: state.year,
+      launchWeek: state.week,
+      rating: evalRes.score,
+      reviews: evalRes.reviews,
+      retailPrice: proj.config.retailPrice,
+      unitCost: proj.unitCost,
+      active: true,
+      weeksOnMarket: 0,
+      totalUnits: 0,
+      lastWeekUnits: 0,
+      totalRevenue: 0,
+      totalProfit: -proj.devCost,
+      hype: Math.round(marketing.hype + evalRes.score * 4)
+    };
+
+    state.phones.unshift(phone);
+    // Cap active phones at 5 by retiring oldest if needed
+    const activeOnes = state.phones.filter(function (p) { return p.active; });
+    if (activeOnes.length > 5) {
+      activeOnes[activeOnes.length - 1].active = false;
+    }
+
+    // Reputation & fans boost
+    const repDelta = evalRes.score >= 8.0 ? 8 : evalRes.score >= 6.5 ? 4 : -3;
+    state.reputation = Math.max(5, Math.min(100, state.reputation + repDelta));
+    state.fans += Math.round(evalRes.score * 12 + marketing.hype * 0.8);
+
+    addNews('Вийшов ' + proj.config.modelName + ' (оцінка ' + evalRes.score.toFixed(1) + '/10)!');
+
+    state.activeProject = null;
+    state.pendingRelease = null;
+    state.paused = false;
+    saveGame(true);
+    emit('stateChange', state);
+  }
+
+  function updatePhonePrice(phoneId, delta) {
+    if (!state) return;
+    const phone = findById(state.phones, phoneId);
+    if (!phone) return;
+    const next = Math.max(50, Math.min(5000, phone.retailPrice + delta));
+    phone.retailPrice = next;
+    emit('stateChange', state);
+  }
+
+  function setPhonePrice(phoneId, exactPrice) {
+    if (!state) return;
+    const phone = findById(state.phones, phoneId);
+    if (!phone) return;
+    const num = Math.round(Number(exactPrice));
+    if (!isFinite(num)) return;
+    phone.retailPrice = Math.max(50, Math.min(5000, num));
+    saveGame(true);
+    emit('stateChange', state);
+  }
+
+  function discontinuePhone(phoneId) {
+    if (!state) return;
+    const phone = findById(state.phones, phoneId);
+    if (!phone) return;
+    phone.active = false;
+    saveGame(true);
+    emit('stateChange', state);
+  }
+
+  function calcCustomComponent(cat, params) {
+    const p = params || {};
+    let score = 25;
+    let tier = 1;
+    let unitCost = 20;
+    let devCost = 800;
+    let devWeeks = 1.0;
+    let desc = '';
+    let visualStyle = '';
+    const rawName = String(p.name || '').trim().slice(0, 32);
+
+    if (cat === 'screen') {
+      const panelMap = {
+        lcd: { base: 24, tier: 1, cost: 18, label: 'LCD', style: 'thick-bezel' },
+        ips: { base: 46, tier: 2, cost: 34, label: 'IPS', style: 'notch' },
+        oled: { base: 70, tier: 3, cost: 58, label: 'OLED', style: 'punchhole' },
+        ltpo: { base: 86, tier: 4, cost: 96, label: 'LTPO AMOLED', style: 'island' },
+        fold: { base: 94, tier: 5, cost: 175, label: 'Складаний OLED', style: 'fold' }
+      };
+      const panel = panelMap[p.panelType] || panelMap.ips;
+      const size = Math.max(4.8, Math.min(7.8, Number(p.sizeInch) || 6.1));
+      const hz = Number(p.refreshHz) || 60;
+      const hzBonus = hz >= 144 ? 13 : hz >= 120 ? 10 : hz >= 90 ? 5 : 0;
+      const sizeBonus = Math.round((size - 5.0) * 3);
+      score = Math.max(22, Math.min(100, panel.base + hzBonus + sizeBonus));
+      tier = panel.tier;
+      unitCost = Math.round(panel.cost + hzBonus * 1.4 + Math.max(0, size - 5.2) * 8);
+      devCost = Math.round((500 + score * 55 + tier * 600) / 100) * 100;
+      devWeeks = Math.round((0.8 + tier * 0.4) * 10) / 10;
+      visualStyle = panel.style;
+      desc = size.toFixed(1) + '" ' + panel.label + ' • ' + hz + ' Гц';
+    } else if (cat === 'camera') {
+      const mp = Math.max(8, Math.min(200, Math.round(Number(p.megapixels) || 48)));
+      const lenses = Math.max(1, Math.min(4, Math.round(Number(p.lensCount) || 2)));
+      const ois = !!p.ois;
+      score = Math.max(22, Math.min(100, Math.round(16 + Math.sqrt(mp) * 4.1 + (lenses - 1) * 6 + (ois ? 10 : 0))));
+      tier = score >= 90 ? 5 : score >= 75 ? 4 : score >= 55 ? 3 : score >= 38 ? 2 : 1;
+      unitCost = Math.round(10 + mp * 0.45 + lenses * 7 + (ois ? 14 : 0));
+      devCost = Math.round((450 + score * 50 + lenses * 300) / 100) * 100;
+      devWeeks = Math.round((0.8 + tier * 0.35) * 10) / 10;
+      desc = mp + ' МП • ' + lenses + ' об’єкт.' + (ois ? ' • OIS' : '');
+    } else if (cat === 'battery') {
+      const mah = Math.max(2400, Math.min(7000, Math.round(Number(p.capacityMah) || 4500)));
+      const watts = Math.max(10, Math.min(120, Math.round(Number(p.chargeWatts) || 33)));
+      const wireless = !!p.wireless;
+      score = Math.max(22, Math.min(100, Math.round(14 + ((mah - 2000) / 5000) * 48 + (watts / 120) * 26 + (wireless ? 12 : 0))));
+      tier = score >= 85 ? 4 : score >= 65 ? 3 : score >= 42 ? 2 : 1;
+      unitCost = Math.round(8 + (mah / 1000) * 5.2 + watts * 0.22 + (wireless ? 10 : 0));
+      devCost = Math.round((350 + score * 40 + (wireless ? 700 : 0)) / 100) * 100;
+      devWeeks = Math.round((0.7 + tier * 0.3) * 10) / 10;
+      desc = mah + ' мА·год • ' + watts + 'W' + (wireless ? ' • Бездротова' : '');
+    } else if (cat === 'body') {
+      const matMap = {
+        poly: { base: 24, tier: 1, cost: 16, label: 'Полікарбонат', style: 'matte' },
+        alu: { base: 48, tier: 2, cost: 34, label: 'Алюміній', style: 'brushed' },
+        glass: { base: 74, tier: 3, cost: 58, label: 'Скло + Алюміній', style: 'glossy' },
+        titan: { base: 92, tier: 4, cost: 102, label: 'Титан + Кераміка', style: 'titanium' }
+      };
+      const mat = matMap[p.material] || matMap.alu;
+      const slimMap = { standard: { bonus: 0, cost: 0, label: 'Стандарт' }, slim: { bonus: 5, cost: 6, label: 'Тонкий' }, ultra: { bonus: 9, cost: 14, label: 'Ультратонкий' } };
+      const slim = slimMap[p.slimness] || slimMap.standard;
+      score = Math.max(22, Math.min(100, mat.base + slim.bonus));
+      tier = mat.tier;
+      unitCost = mat.cost + slim.cost;
+      devCost = Math.round((500 + score * 50) / 100) * 100;
+      devWeeks = Math.round((0.9 + tier * 0.35) * 10) / 10;
+      visualStyle = mat.style;
+      desc = mat.label + ' • ' + slim.label;
+    } else {
+      // cpu
+      const cores = Math.max(4, Math.min(12, Math.round(Number(p.cores) || 8)));
+      const ghz = Math.max(1.6, Math.min(4.2, Number(p.clockGhz) || 2.6));
+      const nm = Number(p.processNm) || 7;
+      const nmBonus = nm <= 3 ? 24 : nm <= 5 ? 18 : nm <= 7 ? 11 : 4;
+      const gpuMap = { basic: { bonus: 0, cost: 4, label: 'Базове GPU' }, gaming: { bonus: 8, cost: 18, label: 'Ігрове GPU' }, flagship: { bonus: 14, cost: 34, label: 'Флагман GPU' } };
+      const gpu = gpuMap[p.gpuTier] || gpuMap.gaming;
+      score = Math.max(24, Math.min(100, Math.round(12 + cores * 2.5 + ghz * 7.5 + nmBonus + gpu.bonus)));
+      tier = score >= 90 ? 5 : score >= 75 ? 4 : score >= 55 ? 3 : score >= 38 ? 2 : 1;
+      unitCost = Math.round(14 + cores * 3.5 + ghz * 9 + nmBonus * 1.8 + gpu.cost);
+      devCost = Math.round((600 + score * 70) / 100) * 100;
+      devWeeks = Math.round((1.0 + tier * 0.4) * 10) / 10;
+      desc = cores + ' ядер • ' + ghz.toFixed(1) + ' ГГц • ' + nm + ' нм • ' + gpu.label;
+    }
+
+    const createRp = score < 48 ? 0 : Math.round((score - 45) * 2.1);
+    const createCash = Math.round((1000 + Math.pow(score / 15, 2.2) * 350) / 100) * 100;
+
+    return {
+      name: rawName || ('Власний ' + (DATA.CATEGORY_LABELS[cat] || cat)),
+      tier: tier,
+      score: score,
+      unitCost: unitCost,
+      devCost: devCost,
+      devWeeks: devWeeks,
+      createCash: createCash,
+      createRp: createRp,
+      visualStyle: visualStyle,
+      desc: desc
+    };
+  }
+
+  function createCustomComponent(cat, params) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    if (!DATA.COMPONENTS[cat]) return { ok: false, error: 'Невідома категорія компонента.' };
+    const spec = calcCustomComponent(cat, params);
+    if (state.rp < spec.createRp) {
+      return { ok: false, error: 'Недостатньо RP (потрібно ' + spec.createRp + ' RP).' };
+    }
+    if (state.cash < spec.createCash) {
+      return { ok: false, error: 'Недостатньо коштів (потрібно $' + spec.createCash.toLocaleString('en-US') + ').' };
+    }
+
+    state.rp -= spec.createRp;
+    state.cash -= spec.createCash;
+
+    const comp = {
+      id: 'custom_' + cat + '_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+      name: spec.name,
+      tier: spec.tier,
+      unlockedByDefault: true,
+      isCustom: true,
+      rpCost: 0,
+      unlockCash: 0,
+      unitCost: spec.unitCost,
+      devCost: spec.devCost,
+      devWeeks: spec.devWeeks,
+      score: spec.score,
+      visualStyle: spec.visualStyle,
+      desc: spec.desc
+    };
+
+    if (!state.customComponents) {
+      state.customComponents = { screen: [], camera: [], battery: [], body: [], cpu: [] };
+    }
+    state.customComponents[cat].push(comp);
+    if (!state.unlockedComponents[cat]) state.unlockedComponents[cat] = [];
+    state.unlockedComponents[cat].push(comp.id);
+
+    addNews('Розроблено власний компонент (' + DATA.CATEGORY_LABELS[cat] + '): ' + comp.name + '!');
+    saveGame(true);
+    emit('toast', { text: 'Створено компонент: ' + comp.name, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true, component: comp };
+  }
+
+  function unlockComponent(category, id) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    const list = state.unlockedComponents[category] || [];
+    if (list.indexOf(id) !== -1) return { ok: false, error: 'Вже відкрито.' };
+    const comp = getComponent(category, id);
+    if (!comp) return { ok: false, error: 'Не знайдено.' };
+    if (state.rp < comp.rpCost) return { ok: false, error: 'Недостатньо RP.' };
+    if (state.cash < comp.unlockCash) return { ok: false, error: 'Недостатньо коштів.' };
+
+    state.rp -= comp.rpCost;
+    state.cash -= comp.unlockCash;
+    list.push(id);
+    state.unlockedComponents[category] = list;
+    saveGame(true);
+    emit('toast', { text: 'Досліджено: ' + comp.name, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function unlockFeature(id) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    if (state.unlockedFeatures.indexOf(id) !== -1) return { ok: false, error: 'Вже відкрито.' };
+    const feat = findById(DATA.FEATURES, id);
+    if (!feat) return { ok: false, error: 'Не знайдено.' };
+    if (state.rp < feat.rpCost) return { ok: false, error: 'Недостатньо RP.' };
+    if (state.cash < feat.unlockCash) return { ok: false, error: 'Недостатньо коштів.' };
+
+    state.rp -= feat.rpCost;
+    state.cash -= feat.unlockCash;
+    state.unlockedFeatures.push(id);
+    saveGame(true);
+    emit('toast', { text: 'Функцію відкрито: ' + feat.name, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function hireEmployee(candidateId) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    const office = DATA.OFFICE_TIERS[state.officeTier] || DATA.OFFICE_TIERS[0];
+    // +1 is Founder
+    if (1 + state.employees.length >= office.maxStaff) {
+      return { ok: false, error: 'У поточному офісі немає вільних робочих місць. Покращте офіс!' };
+    }
+    const idx = state.candidates.findIndex(function (c) { return c.id === candidateId; });
+    if (idx === -1) return { ok: false, error: 'Кандидат більше недоступний.' };
+    const cand = state.candidates[idx];
+    if (state.cash < cand.hireCost) {
+      return { ok: false, error: 'Недостатньо грошей для найму.' };
+    }
+    state.cash -= cand.hireCost;
+    state.candidates.splice(idx, 1);
+    state.employees.push(cand);
+    saveGame(true);
+    emit('toast', { text: 'Найнято: ' + cand.name, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function fireEmployee(empId) {
+    if (!state) return;
+    const idx = state.employees.findIndex(function (e) { return e.id === empId; });
+    if (idx !== -1) {
+      const removed = state.employees.splice(idx, 1)[0];
+      emit('toast', { text: 'Звільнено: ' + removed.name, type: 'warn' });
+      saveGame(true);
+      emit('stateChange', state);
+    }
+  }
+
+  function refreshCandidates() {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    if (state.cash < 500) return { ok: false, error: 'Потрібно $500 на пошук кандидатів.' };
+    state.cash -= 500;
+    state.candidates = generateCandidates(state.officeTier);
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function upgradeOffice() {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    const nextTier = state.officeTier + 1;
+    const nextOffice = DATA.OFFICE_TIERS[nextTier];
+    if (!nextOffice) return { ok: false, error: 'Досягнуто максимального рівня офісу.' };
+    if (state.cash < nextOffice.upgradeCost) {
+      return { ok: false, error: 'Потрібно $' + nextOffice.upgradeCost.toLocaleString('en-US') + ' для переїзду.' };
+    }
+    state.cash -= nextOffice.upgradeCost;
+    state.officeTier = nextTier;
+    state.candidates = generateCandidates(nextTier);
+    addNews(state.companyName + ' переїжджає у новий офіс: ' + nextOffice.name + '!');
+    saveGame(true);
+    emit('toast', { text: 'Вітаємо! Новий офіс: ' + nextOffice.name, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function takeLoan(amount) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    if (state.debt + amount > 150000) {
+      return { ok: false, error: 'Перевищено максимальний кредитний ліміт ($150,000).' };
+    }
+    state.cash += amount;
+    state.debt += amount;
+    saveGame(true);
+    emit('toast', { text: 'Отримано кредит: +$' + amount.toLocaleString('en-US'), type: 'info' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function repayLoan(amount) {
+    if (!state || state.debt <= 0) return { ok: false, error: 'Борг відсутній.' };
+    const toPay = Math.min(state.debt, amount);
+    if (state.cash < toPay) return { ok: false, error: 'Недостатньо готівки для погашення.' };
+    state.cash -= toPay;
+    state.debt -= toPay;
+    saveGame(true);
+    emit('toast', { text: 'Погашено кредит на $' + toPay.toLocaleString('en-US'), type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function resolveEvent(choiceIndex) {
+    if (!state || !state.pendingEvent) return;
+    const ev = state.pendingEvent;
+    const choice = ev.choices[choiceIndex];
+    if (choice && choice.effect) {
+      const ef = choice.effect;
+      if (ef.cash) state.cash += ef.cash;
+      if (ef.rp) state.rp += ef.rp;
+      if (ef.fans) state.fans = Math.max(0, state.fans + ef.fans);
+      if (ef.rep) state.reputation = Math.max(0, Math.min(100, state.reputation + ef.rep));
+      if (ef.hypeAdd) {
+        for (let i = 0; i < state.phones.length; i++) {
+          if (state.phones[i].active) state.phones[i].hype += ef.hypeAdd;
+        }
+      }
+      if (ef.hypeMult) {
+        for (let i = 0; i < state.phones.length; i++) {
+          if (state.phones[i].active) state.phones[i].hype = Math.round(state.phones[i].hype * ef.hypeMult);
+        }
+      }
+      addNews(ev.title + ': ' + choice.label);
+    }
+    state.pendingEvent = null;
+    state.paused = false;
+    saveGame(true);
+    emit('stateChange', state);
+  }
+
+  return {
+    on: on,
+    getState: function () { return state; },
+    getExpectedTech: getExpectedTech,
+    calcConfigEconomics: calcConfigEconomics,
+    estimateProjectPreview: estimateProjectPreview,
+    getWeeklyExpenses: getWeeklyExpenses,
+    getWeeklyStats: getWeeklyStats,
+    getMarketShares: getMarketShares,
+    getPlayerMarketSharePct: getPlayerMarketSharePct,
+    newGame: newGame,
+    saveGame: saveGame,
+    hasSave: hasSave,
+    getSaveSummary: getSaveSummary,
+    loadGame: loadGame,
+    setSpeed: setSpeed,
+    togglePause: togglePause,
+    renameCompany: renameCompany,
+    getAllLogos: getAllLogos,
+    setCompanyLogo: setCompanyLogo,
+    saveCustomLogo: saveCustomLogo,
+    startPhoneProject: startPhoneProject,
+    confirmReleasePhone: confirmReleasePhone,
+    updatePhonePrice: updatePhonePrice,
+    setPhonePrice: setPhonePrice,
+    discontinuePhone: discontinuePhone,
+    getAllComponents: getAllComponents,
+    getComponent: getComponent,
+    calcCustomComponent: calcCustomComponent,
+    createCustomComponent: createCustomComponent,
+    unlockComponent: unlockComponent,
+    unlockFeature: unlockFeature,
+    hireEmployee: hireEmployee,
+    fireEmployee: fireEmployee,
+    refreshCandidates: refreshCandidates,
+    upgradeOffice: upgradeOffice,
+    takeLoan: takeLoan,
+    repayLoan: repayLoan,
+    resolveEvent: resolveEvent
+  };
+})();

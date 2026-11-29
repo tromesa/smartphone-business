@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Смартфон Бізнес">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <title>Смартфон Бізнес — Симулятор виробника смартфонів</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top HUD -->
+    <header class="topbar">
+      <div class="brand-group">
+        <button id="btn-change-logo" class="brand-logo-btn" title="Змінити або створити логотип компанії">
+          <canvas id="hud-logo-canvas"></canvas>
+        </button>
+        <div class="brand-text">
+          <button id="btn-rename-company" class="company-name-btn" title="Натисніть, щоб перейменувати компанію">
+            <span id="hud-company-name">NovaPhone</span>
+            <span class="edit-icon">✎</span>
+          </button>
+          <span id="hud-office-label" class="office-badge">Гараж • 1/2 місць</span>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-pill" title="Готівка компанії та чистий результат за минулий тиждень">
+          <span class="kpi-label">Гроші</span>
+          <div class="kpi-val-row">
+            <strong id="hud-cash">$25,000</strong>
+            <span id="hud-cash-delta" class="kpi-delta neutral">$0/тиж</span>
+          </div>
+        </div>
+        <div class="kpi-pill" title="Очки досліджень (RP) для відкриття нових компонентів і функцій">
+          <span class="kpi-label">Дослідження</span>
+          <div class="kpi-val-row">
+            <strong id="hud-rp">10 RP</strong>
+          </div>
+        </div>
+        <div class="kpi-pill" title="Лояльна база покупців, яка підсилює продажі нових моделей">
+          <span class="kpi-label">Фанати</span>
+          <div class="kpi-val-row">
+            <strong id="hud-fans">50</strong>
+          </div>
+        </div>
+        <div class="kpi-pill" title="Ваша поточна частка світового ринку смартфонів">
+          <span class="kpi-label">Частка ринку</span>
+          <div class="kpi-val-row">
+            <strong id="hud-share">0.0%</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls-group">
+        <div class="date-pill" id="hud-date">2015 • Кв. 1 • Тиж. 1</div>
+        <div class="speed-controls" role="group" aria-label="Швидкість часу">
+          <button class="speed-btn" data-speed="0" id="btn-speed-0" title="Пауза (Пробіл)">⏸</button>
+          <button class="speed-btn active" data-speed="1" id="btn-speed-1" title="Звичайна швидкість (1)">1x</button>
+          <button class="speed-btn" data-speed="2" id="btn-speed-2" title="Пришвидшено (2)">2x</button>
+          <button class="speed-btn" data-speed="4" id="btn-speed-4" title="Максимальна швидкість (3)">4x</button>
+        </div>
+        <button id="btn-mute" class="icon-btn" title="Увімкнути або вимкнути звук">🔊</button>
+        <button id="btn-menu" class="btn btn-secondary btn-sm">Зберегти / Нова</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <!-- Left Column: Office Canvas + Active Sales -->
+      <section class="stage-col">
+        <div class="office-stage card">
+          <canvas id="officeCanvas"></canvas>
+
+          <div class="stage-overlay-top">
+            <div class="trend-pill" id="hud-trend-pill">
+              <span class="trend-dot"></span>
+              <span>Тренд ринку: <strong id="hud-trend-name">Збалансований попит</strong></span>
+            </div>
+            <div class="reputation-pill" title="Репутація бренду впливає на довіру клієнтів">
+              Репутація: <strong id="hud-rep">15</strong>/100
+            </div>
+          </div>
+
+          <div id="project-overlay" class="project-overlay hidden">
+            <div class="project-info">
+              <div>
+                <span class="project-tag" id="proj-phase">Проєктування</span>
+                <strong id="proj-name">Nova One</strong>
+              </div>
+              <div class="project-stats-mini">
+                <span id="proj-stats-text">Дизайн: 0 • Тех: 0 • Баги: 0</span>
+                <strong id="proj-pct">0%</strong>
+              </div>
+            </div>
+            <div class="progress-track">
+              <div id="proj-bar" class="progress-fill"></div>
+            </div>
+            <div id="proj-ready-actions" class="proj-ready-actions hidden">
+              <span>Смартфон готовий до релізу!</span>
+              <button id="btn-release-now" class="btn btn-success btn-sm">Випустити зараз</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="stage-toolbar">
+          <button id="btn-create-phone" class="btn btn-primary btn-lg">
+            <span>+ Створити смартфон</span>
+          </button>
+          <button id="btn-office-upgrade" class="btn btn-secondary">
+            🏢 <span id="btn-office-text">Покращити офіс</span>
+          </button>
+          <button id="btn-open-bank" class="btn btn-secondary">
+            🏦 Банк <span id="hud-debt-badge" class="debt-badge hidden"></span>
+          </button>
+        </div>
+
+        <section class="stats-strip card" aria-label="Детальна тижнева статистика">
+          <div class="stat-cell">
+            <span class="stat-label">Дохід / тиж.</span>
+            <strong id="stat-weekly-rev">$0</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">Витрати / тиж.</span>
+            <strong id="stat-weekly-exp">$300</strong>
+            <span id="stat-exp-detail" class="stat-sub">Оренда $300</span>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">R&amp;D / Швидкість</span>
+            <strong id="stat-dev-rp">+1.5 RP • 1.0x</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">Стандарт року</span>
+            <strong id="stat-year-tech">22/100</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">Продано всього</span>
+            <strong id="stat-total-sold">0 шт.</strong>
+          </div>
+        </section>
+
+        <section class="active-sales card">
+          <div class="section-head">
+            <h3>Активні продажі</h3>
+            <span id="active-sales-summary" class="muted-text">Немає активних моделей у продажу</span>
+          </div>
+          <div id="active-sales-list" class="sales-strip">
+            <div class="empty-inline">Випустіть свій перший смартфон, щоб почати продажі та отримувати щотижневий прибуток.</div>
+          </div>
+        </section>
+      </section>
+
+      <!-- Right Column: Management Tabs -->
+      <aside class="panel-col card">
+        <nav class="tabs-nav" role="tablist">
+          <button class="tab-btn active" data-tab="models" role="tab">Моделі</button>
+          <button class="tab-btn" data-tab="rnd" role="tab">R&amp;D</button>
+          <button class="tab-btn" data-tab="team" role="tab">Команда</button>
+          <button class="tab-btn" data-tab="market" role="tab">Ринок</button>
+        </nav>
+        <div id="tab-content" class="tab-content"></div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Start / Menu Modal -->
+  <div id="modal-start" class="modal-backdrop">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <div>
+          <h2>Смартфон Бізнес</h2>
+          <p class="muted-text">Заснуйте власного виробника смартфонів і підкоріть світовий ринок</p>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div id="continue-box" class="continue-box hidden">
+          <div>
+            <strong>Знайдено збережену гру</strong>
+            <p id="continue-summary" class="muted-text"></p>
+          </div>
+          <button id="btn-continue-game" class="btn btn-success">Продовжити гру</button>
+        </div>
+
+        <div class="form-group">
+          <label for="input-company-name">Назва вашої компанії</label>
+          <input type="text" id="input-company-name" maxlength="32" value="NovaPhone" placeholder="Наприклад: NovaPhone 360">
+          <span class="hint-text">Дозволено літери, цифри та символи</span>
+        </div>
+
+        <div class="form-group">
+          <label>Фірмовий колір бренду</label>
+          <div id="brand-color-picker" class="swatch-row"></div>
+        </div>
+
+        <div class="form-group">
+          <label>Логотип компанії</label>
+          <div class="start-logo-row">
+            <canvas id="start-logo-preview" class="start-logo-preview"></canvas>
+            <div class="start-logo-actions">
+              <div id="start-logo-grid" class="start-logo-grid"></div>
+              <button type="button" id="btn-start-custom-logo" class="btn btn-secondary btn-sm">+ Створити або намалювати свій логотип</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="info-box">
+          <strong>Стартові умови:</strong> бюджет <strong>$25,000</strong>, невеликий гараж на 2 робочі місця, рік <strong>2015</strong>. Проєктуйте телефони, досліджуйте технології та перемагайте конкурентів.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-close-start" class="btn btn-secondary hidden">Скасувати</button>
+        <button id="btn-start-new" class="btn btn-primary">Заснувати нову компанію</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phone Creator Modal -->
+  <div id="modal-creator" class="modal-backdrop hidden">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <h2>Конструктор смартфона</h2>
+          <p class="muted-text">Оберіть дизайн, комплектуючі, функції та ціну нової моделі</p>
+        </div>
+        <button id="btn-close-creator" class="close-btn" aria-label="Закрити">✕</button>
+      </div>
+      <div class="modal-body creator-grid">
+        <!-- Left Preview -->
+        <div class="creator-preview-col">
+          <div class="preview-canvas-wrap">
+            <canvas id="phonePreviewCanvas"></canvas>
+          </div>
+          <div id="cr-specs-grid" class="specs-mini-grid card-subtle"></div>
+          <div class="creator-summary card-subtle">
+            <div class="summary-row">
+              <span>Собівартість 1 шт.:</span>
+              <strong id="cr-unit-cost">$0</strong>
+            </div>
+            <div class="summary-row">
+              <span>Вартість розробки:</span>
+              <strong id="cr-dev-cost">$0</strong>
+            </div>
+            <div class="summary-row">
+              <span>Орієнтовний час:</span>
+              <strong id="cr-dev-weeks">0 тиж.</strong>
+            </div>
+            <div class="summary-row">
+              <span>Маржа з 1 шт.:</span>
+              <strong id="cr-margin">$0</strong>
+            </div>
+            <div class="summary-row">
+              <span>Окупність:</span>
+              <strong id="cr-breakeven">—</strong>
+            </div>
+            <div class="summary-row">
+              <span>Рейтинг заліза:</span>
+              <strong id="cr-hw-score">0 / 100</strong>
+            </div>
+            <div class="summary-row">
+              <span>Прогноз оцінки:</span>
+              <strong id="cr-est-rating">~7.5 / 10</strong>
+            </div>
+            <div class="summary-row">
+              <span>Прогноз продажів (1-й тиж.):</span>
+              <strong id="cr-est-sales">0–0 шт.</strong>
+            </div>
+            <div class="summary-row">
+              <span>Оцінка ціни:</span>
+              <span id="cr-price-badge" class="badge badge-good">Оптимальна</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Controls -->
+        <div class="creator-form-col">
+          <div class="form-row-inline">
+            <div class="form-group flex-1">
+              <label for="cr-model-name">Назва моделі</label>
+              <div class="input-with-btn">
+                <input type="text" id="cr-model-name" maxlength="28" value="Nova One">
+                <button type="button" id="btn-random-name" class="btn btn-secondary btn-sm" title="Згенерувати назву">🎲</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Категорія смартфона</label>
+            <div id="cr-segments" class="pill-grid"></div>
+            <p id="cr-segment-hint" class="hint-text"></p>
+          </div>
+
+          <div class="creator-two-cols">
+            <div class="form-group">
+              <label>Колір корпусу</label>
+              <div id="cr-colors" class="swatch-row"></div>
+            </div>
+            <div class="form-group">
+              <label>Блок камер</label>
+              <div id="cr-camera-layouts" class="chip-row"></div>
+            </div>
+          </div>
+
+          <div id="cr-components" class="components-section"></div>
+
+          <div class="form-group">
+            <label>Додаткові функції</label>
+            <div id="cr-features" class="feature-chips"></div>
+          </div>
+
+          <div class="creator-two-cols">
+            <div class="form-group">
+              <div class="price-input-row">
+                <label for="cr-price-input">Роздрібна ціна ($):</label>
+                <input type="number" id="cr-price-input" min="50" max="5000" step="1" value="190">
+              </div>
+              <input type="range" id="cr-price-slider" min="50" max="2000" step="10" value="190">
+              <div class="range-labels">
+                <span>$50</span>
+                <span id="cr-ideal-range">Оптимум: $150–$260</span>
+                <span>$2000+</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="cr-marketing">Стартовий маркетинг</label>
+              <select id="cr-marketing"></select>
+              <p id="cr-marketing-hint" class="hint-text"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span id="cr-error-msg" class="error-text"></span>
+        <button id="btn-cancel-creator" class="btn btn-secondary">Скасувати</button>
+        <button id="btn-launch-dev" class="btn btn-primary">Почати розробку</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Release & Reviews Modal -->
+  <div id="modal-release" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="rel-title">Прем'єра смартфона!</h2>
+          <p class="muted-text" id="rel-subtitle">Огляди профільних техномедіа</p>
+        </div>
+      </div>
+      <div class="modal-body release-layout">
+        <div class="release-left">
+          <canvas id="releasePhoneCanvas"></canvas>
+          <div class="score-circle-box">
+            <div id="rel-score-badge" class="score-big">8.4</div>
+            <div class="muted-text">Загальний рейтинг / 10</div>
+            <div id="rel-hype-text" class="hype-tag"></div>
+          </div>
+        </div>
+        <div class="release-right">
+          <div id="rel-critics-list" class="critics-grid"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-confirm-release" class="btn btn-success btn-lg">На ринок!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Business Event Modal -->
+  <div id="modal-event" class="modal-backdrop hidden">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <div>
+          <span class="event-tag">Подія на ринку</span>
+          <h2 id="ev-title">Подія</h2>
+        </div>
+      </div>
+      <div class="modal-body">
+        <p id="ev-desc" class="event-desc"></p>
+        <div id="ev-choices" class="event-choices"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bank / Loan Modal -->
+  <div id="modal-bank" class="modal-backdrop hidden">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <div>
+          <h2>Банк та кредитування</h2>
+          <p class="muted-text">Швидке фінансування для розробки або розширення офісу</p>
+        </div>
+        <button id="btn-close-bank" class="close-btn" aria-label="Закрити">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="bank-stats">
+          <div class="bank-stat-card">
+            <span class="muted-text">Поточний борг</span>
+            <strong id="bank-debt">$0</strong>
+          </div>
+          <div class="bank-stat-card">
+            <span class="muted-text">Щотижневі відсотки (3%)</span>
+            <strong id="bank-interest">$0/тиж</strong>
+          </div>
+        </div>
+        <div class="bank-actions-grid">
+          <button id="btn-loan-15k" class="btn btn-secondary">Взяти кредит +$15,000</button>
+          <button id="btn-loan-50k" class="btn btn-secondary">Взяти кредит +$50,000</button>
+          <button id="btn-repay-10k" class="btn btn-primary">Погасити $10,000</button>
+          <button id="btn-repay-all" class="btn btn-success">Погасити весь борг</button>
+        </div>
+        <div class="form-group">
+          <label for="bank-custom-amount">Власна сума ($)</label>
+          <div class="bank-custom-row">
+            <input type="number" id="bank-custom-amount" min="500" max="150000" step="500" value="10000">
+            <button id="btn-loan-custom" class="btn btn-secondary btn-sm">Взяти суму</button>
+            <button id="btn-repay-custom" class="btn btn-primary btn-sm">Погасити суму</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="modal-gameover" class="modal-backdrop hidden">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <div>
+          <h2>Компанія збанкрутувала</h2>
+          <p class="muted-text">Бюджет вичерпано, а витрати перевищили можливості компанії</p>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div id="gameover-summary" class="info-box"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-gameover-restart" class="btn btn-primary">Почати заново</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rename Modal -->
+  <div id="modal-rename" class="modal-backdrop hidden">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Перейменувати компанію</h3>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="input-rename-company">Нова назва</label>
+          <input type="text" id="input-rename-company" maxlength="32" placeholder="Наприклад: NovaPhone 360">
+          <span class="hint-text">Дозволено літери, цифри та символи</span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-rename" class="btn btn-secondary">Скасувати</button>
+        <button id="btn-save-rename" class="btn btn-primary">Зберегти</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Component Builder Modal -->
+  <div id="modal-custom-part" class="modal-backdrop modal-top hidden">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <div>
+          <h2 id="cp-title">Створити компонент</h2>
+          <p id="cp-subtitle" class="muted-text">Налаштуйте власні технічні характеристики</p>
+        </div>
+        <button id="btn-close-cp" class="close-btn" aria-label="Закрити">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="cp-name">Назва компонента</label>
+          <input type="text" id="cp-name" maxlength="32" placeholder="Наприклад: NovaDisplay Pro 120">
+        </div>
+
+        <div id="cp-fields" class="cp-fields-stack"></div>
+
+        <div class="card-subtle creator-summary">
+          <div class="summary-row">
+            <span>Якість (рейтинг):</span>
+            <strong id="cp-score">0 / 100</strong>
+          </div>
+          <div class="comp-card-bar"><div id="cp-score-bar" class="comp-card-bar-fill" style="width: 50%"></div></div>
+          <div class="summary-row">
+            <span>Собівартість у смартфоні:</span>
+            <strong id="cp-unit-cost">$0 / шт.</strong>
+          </div>
+          <div class="summary-row">
+            <span>Вартість розробки в моделі:</span>
+            <strong id="cp-dev-cost">$0</strong>
+          </div>
+          <div class="summary-row">
+            <span>Ціна створення зараз:</span>
+            <strong id="cp-create-cost">$0</strong>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span id="cp-error-msg" class="error-text"></span>
+        <button id="btn-cancel-cp" class="btn btn-secondary">Скасувати</button>
+        <button id="btn-confirm-cp" class="btn btn-primary">Створити і обрати</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Logo Picker & Creator Modal -->
+  <div id="modal-logo" class="modal-backdrop modal-top hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2>Логотип компанії</h2>
+          <p class="muted-text">Оберіть готовий знак, зберіть векторний логотип або намалюйте власний</p>
+        </div>
+        <button id="btn-close-logo" class="close-btn" aria-label="Закрити">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="subtabs-row">
+          <button type="button" class="chip-btn logo-mode-btn active" data-logo-mode="pick">Вибрати готовий</button>
+          <button type="button" class="chip-btn logo-mode-btn" data-logo-mode="builder">Конструктор знака</button>
+          <button type="button" class="chip-btn logo-mode-btn" data-logo-mode="draw">Намалювати</button>
+        </div>
+
+        <!-- Mode 1: Pick -->
+        <div id="logo-panel-pick" class="logo-panel">
+          <div id="logo-pick-grid" class="logo-grid"></div>
+          <div class="logo-pick-cta">
+            <button type="button" id="btn-logo-go-builder" class="btn btn-secondary btn-sm">🎨 Створити у конструкторі</button>
+            <button type="button" id="btn-logo-go-draw" class="btn btn-secondary btn-sm">✏️ Намалювати пензлем</button>
+          </div>
+        </div>
+
+        <!-- Mode 2: Vector Builder -->
+        <div id="logo-panel-builder" class="logo-panel hidden">
+          <div class="logo-editor-grid">
+            <div class="logo-preview-col">
+              <div class="logo-preview-box">
+                <canvas id="logoEditorCanvas"></canvas>
+              </div>
+              <div class="form-group" style="width: 100%;">
+                <label for="logo-custom-name">Назва логотипу</label>
+                <input type="text" id="logo-custom-name" maxlength="24" value="Мій знак">
+              </div>
+            </div>
+            <div class="logo-controls-col">
+              <div class="form-group">
+                <label>Форма основи</label>
+                <div id="logo-shapes" class="pill-grid"></div>
+              </div>
+              <div class="form-group">
+                <label>Іконка</label>
+                <div id="logo-icons" class="pill-grid"></div>
+              </div>
+              <div class="creator-two-cols">
+                <div class="form-group">
+                  <label for="logo-text">Літери / цифри на лого (до 3)</label>
+                  <input type="text" id="logo-text" maxlength="3" placeholder="NP1">
+                </div>
+                <div class="form-group">
+                  <label>Кольори (фон і знак)</label>
+                  <div class="logo-color-inputs">
+                    <input type="color" id="logo-bg-color" value="#2563eb" title="Колір фону">
+                    <input type="color" id="logo-fg-color" value="#ffffff" title="Колір символу">
+                  </div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>Швидкий колір фону</label>
+                <div id="logo-bg-swatches" class="swatch-row"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Mode 3: Freehand Draw -->
+        <div id="logo-panel-draw" class="logo-panel hidden">
+          <div class="logo-editor-grid">
+            <div class="logo-preview-col">
+              <div class="logo-draw-wrap">
+                <canvas id="logoDrawCanvas" width="180" height="180"></canvas>
+              </div>
+              <div class="draw-preview-inline">
+                <span class="muted-text">У рамці:</span>
+                <canvas id="logo-draw-preview" class="start-logo-preview"></canvas>
+              </div>
+            </div>
+            <div class="logo-controls-col">
+              <div class="form-group">
+                <label for="logo-draw-name">Назва логотипу</label>
+                <input type="text" id="logo-draw-name" maxlength="24" value="Малюнок 1">
+              </div>
+              <div class="form-group">
+                <label>Форма рамки</label>
+                <div id="logo-draw-shapes" class="pill-grid"></div>
+              </div>
+              <div class="creator-two-cols">
+                <div class="form-group">
+                  <label>Колір пензля і фону</label>
+                  <div class="logo-color-inputs">
+                    <input type="color" id="logo-draw-color" value="#ffffff" title="Колір пензля">
+                    <input type="color" id="logo-draw-bg" value="#2563eb" title="Колір фону">
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label for="logo-draw-size">Товщина пензля</label>
+                  <input type="range" id="logo-draw-size" min="2" max="24" value="8">
+                </div>
+              </div>
+              <div class="logo-pick-cta">
+                <button type="button" id="btn-draw-eraser" class="btn btn-secondary btn-sm">Ластик</button>
+                <button type="button" id="btn-draw-clear" class="btn btn-danger-outline btn-sm">Очистити полотно</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn-cancel-logo" class="btn btn-secondary">Скасувати</button>
+        <button id="btn-save-logo" class="btn btn-primary">Зберегти і обрати</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/canvas-logo.js"></script>
+  <script src="js/canvas-phone.js"></script>
+  <script src="js/canvas-office.js"></script>
+  <script src="js/canvas-chart.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>
