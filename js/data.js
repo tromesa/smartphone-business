@@ -747,5 +747,38 @@ window.PhoneTycoon.DATA = {
     { id: 'preset_orbit', name: 'Орбіта', kind: 'vector', shape: 'circle', bgColor: '#334155', fgColor: '#38bdf8', icon: 'orbit', text: '' },
     { id: 'preset_leaf', name: 'Еко', kind: 'vector', shape: 'rounded', bgColor: '#16a34a', fgColor: '#ffffff', icon: 'leaf', text: '' },
     { id: 'preset_cube', name: 'Куб', kind: 'vector', shape: 'hex', bgColor: '#7c3aed', fgColor: '#ffffff', icon: 'cube', text: '' }
+  ],
+
+  BOX_STYLES: [
+    { id: 'minimal', name: 'Мінімалізм', baseCost: 3, ratingBonus: 0.1, hypeBonus: 2, desc: 'Лаконічна сучасна коробка без зайвих деталей.' },
+    { id: 'eco', name: 'Еко-крафт', baseCost: 2, ratingBonus: 0.15, hypeBonus: 4, desc: 'Компактна перероблена упаковка з еко-маркуванням.' },
+    { id: 'luxury', name: 'Преміум фольга', baseCost: 8, ratingBonus: 0.35, hypeBonus: 10, desc: 'Товста преміальна коробка із золотистою рамкою.' },
+    { id: 'gaming', name: 'Ігрова', baseCost: 6, ratingBonus: 0.25, hypeBonus: 8, desc: 'Агресивний кіберспортивний дизайн із фірмовими смугами.' }
+  ],
+
+  BOX_COVERS: [
+    { id: 'phone', name: 'Силует смартфона' },
+    { id: 'logo', name: 'Великий логотип' },
+    { id: 'text', name: 'Мінімал-текст' }
+  ],
+
+  BOX_COLORS: [
+    { id: 'white', name: 'Матово-біла', hex: '#f8fafc' },
+    { id: 'black', name: 'Глибока чорна', hex: '#18181b' },
+    { id: 'slate', name: 'Графітова', hex: '#334155' },
+    { id: 'kraft', name: 'Крафт-картон', hex: '#d6b88d' },
+    { id: 'navy', name: 'Темно-синя', hex: '#1e3a8a' },
+    { id: 'emerald', name: 'Смарагдова', hex: '#065f46' },
+    { id: 'crimson', name: 'Рубінова', hex: '#991b1b' },
+    { id: 'gold', name: 'Золотава', hex: '#b45309' }
+  ],
+
+  BOX_EXTRAS: [
+    { id: 'cable', name: 'Кабель USB-C', unitCost: 2, ratingBonus: 0.05, hypeBonus: 0, fanBonus: 2, defaultIncluded: true },
+    { id: 'charger', name: 'Блок зарядки', unitCost: 7, ratingBonus: 0.25, hypeBonus: 5, fanBonus: 10, defaultIncluded: false },
+    { id: 'case', name: 'Чохол у комплекті', unitCost: 3, ratingBonus: 0.15, hypeBonus: 3, fanBonus: 6, defaultIncluded: false },
+    { id: 'earbuds', name: 'Навушники', unitCost: 9, ratingBonus: 0.25, hypeBonus: 9, fanBonus: 8, defaultIncluded: false },
+    { id: 'stickers', name: 'Фірмові стікери', unitCost: 1, ratingBonus: 0.05, hypeBonus: 2, fanBonus: 5, defaultIncluded: false },
+    { id: 'vip_card', name: 'VIP-картка власника', unitCost: 4, ratingBonus: 0.1, hypeBonus: 6, fanBonus: 7, defaultIncluded: false }
   ]
 };

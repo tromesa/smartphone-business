@@ -233,6 +233,10 @@
       <div class="modal-body creator-grid">
         <!-- Left Preview -->
         <div class="creator-preview-col">
+          <div class="preview-toggle-row">
+            <button type="button" id="btn-prev-phone" class="chip-btn active">📱 Смартфон</button>
+            <button type="button" id="btn-prev-box" class="chip-btn">📦 Коробка</button>
+          </div>
           <div class="preview-canvas-wrap">
             <canvas id="phonePreviewCanvas"></canvas>
           </div>
@@ -306,6 +310,14 @@
             </div>
           </div>
 
+          <div class="box-row-card card-subtle">
+            <div>
+              <strong>📦 Упаковка та коробка</strong>
+              <div id="cr-box-summary" class="muted-text">Мінімалізм • Кабель USB-C (+$5/шт)</div>
+            </div>
+            <button type="button" id="btn-open-box-designer" class="btn btn-secondary btn-sm">Налаштувати коробку</button>
+          </div>
+
           <div id="cr-components" class="components-section"></div>
 
           <div class="form-group">
@@ -353,6 +365,10 @@
       </div>
       <div class="modal-body release-layout">
         <div class="release-left">
+          <div class="preview-toggle-row">
+            <button type="button" id="btn-rel-phone" class="chip-btn active">📱 Смартфон</button>
+            <button type="button" id="btn-rel-box" class="chip-btn">📦 Коробка</button>
+          </div>
           <canvas id="releasePhoneCanvas"></canvas>
           <div class="score-circle-box">
             <div id="rel-score-badge" class="score-big">8.4</div>
@@ -626,11 +642,96 @@
     </div>
   </div>
 
+  <!-- Retail Box Designer Modal -->
+  <div id="modal-box" class="modal-backdrop modal-top hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2>📦 Конструктор коробки та комплектації</h2>
+          <p class="muted-text">Створіть дизайн упаковки та оберіть аксесуари в комплекті</p>
+        </div>
+        <button id="btn-close-box" class="close-btn" aria-label="Закрити">✕</button>
+      </div>
+      <div class="modal-body box-designer-grid">
+        <div class="box-preview-col">
+          <div class="box-preview-wrap">
+            <canvas id="boxPreviewCanvas"></canvas>
+          </div>
+          <div class="card-subtle creator-summary">
+            <div class="summary-row">
+              <span>Вартість коробки й комплекту:</span>
+              <strong id="box-unit-cost">$5 / шт.</strong>
+            </div>
+            <div class="summary-row">
+              <span>Бонус до оцінки критиків:</span>
+              <strong id="box-rating-bonus">+0.15</strong>
+            </div>
+            <div class="summary-row">
+              <span>Стартовий хайп:</span>
+              <strong id="box-hype-bonus">+2%</strong>
+            </div>
+            <div class="summary-row">
+              <span>Приріст фанатів:</span>
+              <strong id="box-fan-bonus">+2%</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="box-controls-col">
+          <div id="box-saved-row" class="form-group hidden">
+            <label>Збережені шаблони коробок</label>
+            <div id="box-saved-list" class="box-saved-strip"></div>
+          </div>
+
+          <div class="form-group">
+            <label for="box-name">Назва стилю коробки</label>
+            <input type="text" id="box-name" maxlength="26" value="Класична">
+          </div>
+
+          <div class="form-group">
+            <label>Стиль упаковки</label>
+            <div id="box-styles" class="pill-grid"></div>
+          </div>
+
+          <div class="form-group">
+            <label>Обкладинка кришки</label>
+            <div id="box-covers" class="pill-grid"></div>
+          </div>
+
+          <div class="creator-two-cols">
+            <div class="form-group">
+              <label>Колір коробки</label>
+              <div id="box-colors" class="swatch-row"></div>
+            </div>
+            <div class="form-group">
+              <label>Свій колір і акцент</label>
+              <div class="logo-color-inputs">
+                <input type="color" id="box-custom-color" value="#f8fafc" title="Основний колір коробки">
+                <input type="color" id="box-accent-color" value="#2563eb" title="Колір акценту">
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Комплектація всередині коробки</label>
+            <div id="box-extras" class="box-extras-grid"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-cancel-box" class="btn btn-secondary">Скасувати</button>
+        <button type="button" id="btn-save-box-template" class="btn btn-secondary">💾 Зберегти шаблон</button>
+        <button type="button" id="btn-apply-box" class="btn btn-primary">Застосувати до моделі</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-container" class="toast-container"></div>
 
   <script src="js/data.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/canvas-logo.js"></script>
+  <script src="js/canvas-box.js"></script>
   <script src="js/canvas-phone.js"></script>
   <script src="js/canvas-office.js"></script>
   <script src="js/canvas-chart.js"></script>

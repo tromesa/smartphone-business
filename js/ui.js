@@ -8,12 +8,17 @@ window.PhoneTycoon.UI = (function () {
   const OfficeRenderer = window.PhoneTycoon.OfficeRenderer;
   const ChartRenderer = window.PhoneTycoon.ChartRenderer;
   const LogoRenderer = window.PhoneTycoon.LogoRenderer;
+  const BoxRenderer = window.PhoneTycoon.BoxRenderer;
 
   let activeTab = 'models';
   let activeRndSubtab = 'components';
   let selectedStartColor = DATA.BRAND_COLORS[0].hex;
   let selectedStartLogo = JSON.parse(JSON.stringify(DATA.LOGO_PRESETS[0]));
   let startCustomLogos = [];
+  let creatorPreviewMode = 'phone'; // 'phone' | 'box'
+  let releasePreviewMode = 'phone'; // 'phone' | 'box'
+  let lastReleasePayload = null;
+  let boxDraft = null;
 
   // Logo Modal State
   let logoModalContext = 'game'; // 'start' | 'game'
@@ -301,7 +306,8 @@ window.PhoneTycoon.UI = (function () {
       batteryId: getLastUnlocked('battery'),
       featureIds: s.unlockedFeatures.slice(0, 2),
       retailPrice: 190,
-      marketingId: 'none'
+      marketingId: 'none',
+      box: Engine.getDefaultBox(s.brandColor)
     };
   }
 
@@ -501,6 +507,9 @@ window.PhoneTycoon.UI = (function () {
         const icon = (DATA.CATEGORY_ICONS && DATA.CATEGORY_ICONS[cat]) || '';
         return '<span class="model-hw-chip">' + icon + ' ' + (comp ? comp.name : '') + '</span>';
       }).join('');
+      const boxCfg = p.config.box || Engine.getDefaultBox(s.brandColor);
+      const boxStyleObj = (DATA.BOX_STYLES || []).find(function (b) { return b.id === boxCfg.style; });
+      const boxChip = '<span class="model-hw-chip">📦 ' + (boxStyleObj ? boxStyleObj.name : 'Коробка') + ' (' + ((boxCfg.extras || []).length) + ' компл.)</span>';
 
       const card = document.createElement('div');
       card.className = 'item-card';
@@ -512,7 +521,7 @@ window.PhoneTycoon.UI = (function () {
           '</div>' +
           '<span class="score-pill ' + scoreCls + '">' + p.rating.toFixed(1) + '/10</span>' +
         '</div>' +
-        '<div class="model-hw-strip">' + hwChips + '</div>' +
+        '<div class="model-hw-strip">' + hwChips + boxChip + '</div>' +
         '<div class="item-meta">' +
           '<span>Ціна: <strong>' + fmtMoney(p.retailPrice) + '</strong></span>' +
           '<span>Собівартість: <strong>' + fmtMoney(p.unitCost) + '</strong></span>' +
@@ -839,6 +848,9 @@ window.PhoneTycoon.UI = (function () {
       return;
     }
     draft = buildDefaultDraft();
+    creatorPreviewMode = 'phone';
+    $('btn-prev-phone').classList.add('active');
+    $('btn-prev-box').classList.remove('active');
     applySegmentPreset(DATA.SEGMENTS[0]);
     renderCreatorForm();
     openModal('modal-creator');
@@ -1094,6 +1106,14 @@ window.PhoneTycoon.UI = (function () {
     if (document.activeElement !== $('cr-price-input')) {
       $('cr-price-input').value = draft.retailPrice;
     }
+
+    // Box summary
+    const boxCfg = draft.box || Engine.getDefaultBox(s.brandColor);
+    const boxStyleObj = (DATA.BOX_STYLES || []).find(function (b) { return b.id === boxCfg.style; });
+    const boxEcon = Engine.calcBoxEconomics(boxCfg, draft.segmentId);
+    $('cr-box-summary').textContent =
+      (boxStyleObj ? boxStyleObj.name : 'Коробка') + ' • ' + (boxCfg.extras || []).length + ' компл. (+$' + boxEcon.unitCost + '/шт)';
+
     $('cr-error-msg').textContent = '';
   }
 
@@ -1158,25 +1178,57 @@ window.PhoneTycoon.UI = (function () {
       badge.className = 'badge badge-bad';
     }
 
-    PhoneRenderer.drawPhone($('phonePreviewCanvas'), draft, {
-      brandColor: s.brandColor,
-      companyName: s.companyName,
-      logo: s.logo
-    });
+    if (creatorPreviewMode === 'box' && BoxRenderer) {
+      BoxRenderer.drawBox($('phonePreviewCanvas'), draft, {
+        brandColor: s.brandColor,
+        companyName: s.companyName,
+        logo: s.logo
+      });
+    } else {
+      PhoneRenderer.drawPhone($('phonePreviewCanvas'), draft, {
+        brandColor: s.brandColor,
+        companyName: s.companyName,
+        logo: s.logo
+      });
+    }
   }
 
   // ---- RELEASE MODAL ----
+  function renderReleasePreview() {
+    if (!lastReleasePayload) return;
+    const s = Engine.getState();
+    const cfg = lastReleasePayload.project.config;
+    if (releasePreviewMode === 'box' && BoxRenderer) {
+      BoxRenderer.drawBox($('releasePhoneCanvas'), cfg, {
+        brandColor: s.brandColor,
+        companyName: s.companyName,
+        logo: s.logo
+      });
+    } else {
+      PhoneRenderer.drawPhone($('releasePhoneCanvas'), cfg, {
+        brandColor: s.brandColor,
+        companyName: s.companyName,
+        logo: s.logo
+      });
+    }
+  }
+
   function showReleaseModal(payload) {
     if (!payload) return;
+    lastReleasePayload = payload;
+    releasePreviewMode = 'phone';
+    $('btn-rel-phone').classList.add('active');
+    $('btn-rel-box').classList.remove('active');
     const s = Engine.getState();
     const cfg = payload.project.config;
     const evalRes = payload.evaluation;
     const mkt = DATA.MARKETING_CAMPAIGNS.find(function (m) { return m.id === cfg.marketingId; });
+    const boxEcon = Engine.calcBoxEconomics(cfg.box, cfg.segmentId);
 
     $('rel-title').textContent = 'Прем’єра: ' + cfg.modelName;
     $('rel-subtitle').textContent = 'Критики протестували ваш новий смартфон';
     $('rel-score-badge').textContent = evalRes.score.toFixed(1);
-    $('rel-hype-text').textContent = 'Стартовий ажіотаж: +' + Math.round((mkt ? mkt.hype : 0) + evalRes.score * 4) + '%';
+    $('rel-hype-text').textContent = 'Стартовий ажіотаж: +' + Math.round((mkt ? mkt.hype : 0) + evalRes.score * 4 + boxEcon.hypeBonus) + '%';
 
     const list = $('rel-critics-list');
     list.innerHTML = '';
@@ -1195,13 +1247,7 @@ window.PhoneTycoon.UI = (function () {
 
     openModal('modal-release');
     Audio.play('launch');
-    requestAnimationFrame(function () {
-      PhoneRenderer.drawPhone($('releasePhoneCanvas'), cfg, {
-        brandColor: s.brandColor,
-        companyName: s.companyName,
-        logo: s.logo
-      });
-    });
+    requestAnimationFrame(renderReleasePreview);
   }
 
   // ---- EVENT MODAL ----
@@ -1234,6 +1280,139 @@ window.PhoneTycoon.UI = (function () {
     $('bank-interest').textContent = fmtMoney(Math.round(s.debt * 0.03)) + '/тиж';
     $('btn-repay-10k').disabled = s.debt <= 0 || s.cash < Math.min(s.debt, 10000);
     $('btn-repay-all').disabled = s.debt <= 0 || s.cash < s.debt;
+  }
+
+  // ---- BOX DESIGNER MODAL ----
+  function openBoxModal() {
+    if (!draft) return;
+    const s = Engine.getState();
+    boxDraft = JSON.parse(JSON.stringify(draft.box || Engine.getDefaultBox(s ? s.brandColor : '#2563eb')));
+    $('box-name').value = boxDraft.name || 'Класична';
+    $('box-custom-color').value = boxDraft.color || '#f8fafc';
+    $('box-accent-color').value = boxDraft.accentColor || (s ? s.brandColor : '#2563eb');
+    renderBoxModalControls();
+    openModal('modal-box');
+    requestAnimationFrame(updateBoxModalPreview);
+  }
+
+  function renderBoxModalControls() {
+    if (!boxDraft) return;
+    const saved = Engine.getCustomBoxes ? Engine.getCustomBoxes() : [];
+    const savedRow = $('box-saved-row');
+    const savedList = $('box-saved-list');
+    if (saved.length > 0) {
+      savedRow.classList.remove('hidden');
+      savedList.innerHTML = '';
+      saved.forEach(function (tpl) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'select-pill';
+        btn.textContent = '📦 ' + tpl.name;
+        btn.onclick = function () {
+          Audio.play('click');
+          boxDraft = JSON.parse(JSON.stringify(tpl));
+          $('box-name').value = boxDraft.name || 'Шаблон';
+          $('box-custom-color').value = boxDraft.color || '#f8fafc';
+          $('box-accent-color').value = boxDraft.accentColor || '#2563eb';
+          renderBoxModalControls();
+          updateBoxModalPreview();
+        };
+        savedList.appendChild(btn);
+      });
+    } else {
+      savedRow.classList.add('hidden');
+    }
+
+    const stylesBox = $('box-styles');
+    stylesBox.innerHTML = '';
+    DATA.BOX_STYLES.forEach(function (st) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill' + (boxDraft.style === st.id ? ' active' : '');
+      btn.textContent = st.name + ' ($' + st.baseCost + ')';
+      btn.title = st.desc;
+      btn.onclick = function () {
+        Audio.play('click');
+        boxDraft.style = st.id;
+        renderBoxModalControls();
+        updateBoxModalPreview();
+      };
+      stylesBox.appendChild(btn);
+    });
+
+    const coversBox = $('box-covers');
+    coversBox.innerHTML = '';
+    DATA.BOX_COVERS.forEach(function (cv) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill' + (boxDraft.cover === cv.id ? ' active' : '');
+      btn.textContent = cv.name;
+      btn.onclick = function () {
+        Audio.play('click');
+        boxDraft.cover = cv.id;
+        renderBoxModalControls();
+        updateBoxModalPreview();
+      };
+      coversBox.appendChild(btn);
+    });
+
+    const colorsBox = $('box-colors');
+    colorsBox.innerHTML = '';
+    DATA.BOX_COLORS.forEach(function (col) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'swatch-btn' + (boxDraft.color.toLowerCase() === col.hex.toLowerCase() ? ' active' : '');
+      btn.style.background = col.hex;
+      btn.title = col.name;
+      btn.onclick = function () {
+        Audio.play('click');
+        boxDraft.color = col.hex;
+        $('box-custom-color').value = col.hex;
+        renderBoxModalControls();
+        updateBoxModalPreview();
+      };
+      colorsBox.appendChild(btn);
+    });
+
+    const extrasBox = $('box-extras');
+    extrasBox.innerHTML = '';
+    DATA.BOX_EXTRAS.forEach(function (ex) {
+      const active = (boxDraft.extras || []).indexOf(ex.id) !== -1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill' + (active ? ' active' : '');
+      btn.textContent = ex.name + ' (+$' + ex.unitCost + ')';
+      btn.onclick = function () {
+        Audio.play('click');
+        if (!boxDraft.extras) boxDraft.extras = [];
+        const idx = boxDraft.extras.indexOf(ex.id);
+        if (idx === -1) boxDraft.extras.push(ex.id);
+        else boxDraft.extras.splice(idx, 1);
+        renderBoxModalControls();
+        updateBoxModalPreview();
+      };
+      extrasBox.appendChild(btn);
+    });
+  }
+
+  function updateBoxModalPreview() {
+    if (!boxDraft || !draft) return;
+    const s = Engine.getState();
+    const econ = Engine.calcBoxEconomics(boxDraft, draft.segmentId);
+    $('box-unit-cost').textContent = fmtMoney(econ.unitCost) + ' / шт.';
+    $('box-rating-bonus').textContent = '+' + econ.ratingBonus.toFixed(2);
+    $('box-hype-bonus').textContent = '+' + econ.hypeBonus + '%';
+    $('box-fan-bonus').textContent = '+' + econ.fanBonusPct + '%';
+
+    if (BoxRenderer) {
+      const tempCfg = JSON.parse(JSON.stringify(draft));
+      tempCfg.box = boxDraft;
+      BoxRenderer.drawBox($('boxPreviewCanvas'), tempCfg, {
+        brandColor: s.brandColor,
+        companyName: s.companyName,
+        logo: s.logo
+      });
+    }
   }
 
   // ---- LOGO PICKER / CREATOR MODAL ----
@@ -1862,7 +2041,77 @@ window.PhoneTycoon.UI = (function () {
       }
     });
 
+    // Phone Creator preview toggle & box designer button
+    $('btn-prev-phone').addEventListener('click', function () {
+      Audio.play('click');
+      creatorPreviewMode = 'phone';
+      $('btn-prev-phone').classList.add('active');
+      $('btn-prev-box').classList.remove('active');
+      updateCreatorPreview();
+    });
+    $('btn-prev-box').addEventListener('click', function () {
+      Audio.play('click');
+      creatorPreviewMode = 'box';
+      $('btn-prev-box').classList.add('active');
+      $('btn-prev-phone').classList.remove('active');
+      updateCreatorPreview();
+    });
+    $('btn-open-box-designer').addEventListener('click', function () {
+      Audio.play('click');
+      openBoxModal();
+    });
+
+    // Box Designer modal controls
+    $('btn-close-box').addEventListener('click', function () { closeModal('modal-box'); });
+    $('btn-cancel-box').addEventListener('click', function () { closeModal('modal-box'); });
+    $('box-name').addEventListener('input', function () {
+      if (boxDraft) boxDraft.name = $('box-name').value;
+    });
+    $('box-custom-color').addEventListener('input', function () {
+      if (boxDraft) {
+        boxDraft.color = $('box-custom-color').value;
+        renderBoxModalControls();
+        updateBoxModalPreview();
+      }
+    });
+    $('box-accent-color').addEventListener('input', function () {
+      if (boxDraft) {
+        boxDraft.accentColor = $('box-accent-color').value;
+        updateBoxModalPreview();
+      }
+    });
+    $('btn-save-box-template').addEventListener('click', function () {
+      if (!boxDraft) return;
+      boxDraft.name = $('box-name').value.trim() || 'Коробка';
+      Audio.play('unlock');
+      Engine.saveCustomBox(boxDraft);
+      renderBoxModalControls();
+    });
+    $('btn-apply-box').addEventListener('click', function () {
+      if (!boxDraft || !draft) return;
+      boxDraft.name = $('box-name').value.trim() || 'Коробка';
+      draft.box = JSON.parse(JSON.stringify(boxDraft));
+      Audio.play('click');
+      closeModal('modal-box');
+      renderCreatorForm();
+      updateCreatorPreview();
+    });
+
     // Release modal
+    $('btn-rel-phone').addEventListener('click', function () {
+      Audio.play('click');
+      releasePreviewMode = 'phone';
+      $('btn-rel-phone').classList.add('active');
+      $('btn-rel-box').classList.remove('active');
+      renderReleasePreview();
+    });
+    $('btn-rel-box').addEventListener('click', function () {
+      Audio.play('click');
+      releasePreviewMode = 'box';
+      $('btn-rel-box').classList.add('active');
+      $('btn-rel-phone').classList.remove('active');
+      renderReleasePreview();
+    });
     $('btn-release-now').addEventListener('click', function () {
       const s = Engine.getState();
       if (s && s.pendingRelease) showReleaseModal(s.pendingRelease);

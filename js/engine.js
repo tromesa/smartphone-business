@@ -122,6 +122,56 @@ window.PhoneTycoon.Engine = (function () {
     return copy;
   }
 
+  function getDefaultBox(brandColor) {
+    return {
+      name: 'Класична',
+      style: 'minimal',
+      cover: 'phone',
+      color: '#f8fafc',
+      accentColor: brandColor || '#2563eb',
+      extras: ['cable']
+    };
+  }
+
+  function calcBoxEconomics(boxConfig, segmentId) {
+    const box = boxConfig || getDefaultBox();
+    const styleObj = findById(DATA.BOX_STYLES || [], box.style) || { baseCost: 3, ratingBonus: 0.1, hypeBonus: 2 };
+    let unitCost = styleObj.baseCost;
+    let ratingBonus = styleObj.ratingBonus;
+    let hypeBonus = styleObj.hypeBonus;
+    let fanBonusPct = 0;
+
+    const extras = box.extras || [];
+    for (let i = 0; i < extras.length; i++) {
+      const ex = findById(DATA.BOX_EXTRAS || [], extras[i]);
+      if (ex) {
+        unitCost += ex.unitCost;
+        ratingBonus += ex.ratingBonus;
+        hypeBonus += ex.hypeBonus;
+        fanBonusPct += ex.fanBonus;
+      }
+    }
+
+    // Segment packaging synergy
+    if (box.style === 'luxury' && segmentId === 'flagship') {
+      ratingBonus += 0.15;
+      hypeBonus += 4;
+    } else if (box.style === 'eco' && (segmentId === 'budget' || segmentId === 'midrange')) {
+      ratingBonus += 0.1;
+      fanBonusPct += 5;
+    } else if (box.style === 'gaming' && segmentId === 'gaming') {
+      ratingBonus += 0.15;
+      hypeBonus += 5;
+    }
+
+    return {
+      unitCost: unitCost,
+      ratingBonus: Math.min(0.85, Math.round(ratingBonus * 100) / 100),
+      hypeBonus: hypeBonus,
+      fanBonusPct: fanBonusPct
+    };
+  }
+
   function createInitialState(companyName, brandColor, logoObj) {
     const cleanCompany = String(companyName == null ? '' : companyName).trim().slice(0, 32) || 'NovaPhone';
     const initialLogo = logoObj ? JSON.parse(JSON.stringify(logoObj)) : getDefaultLogo(brandColor);
@@ -133,6 +183,7 @@ window.PhoneTycoon.Engine = (function () {
       brandColor: brandColor || initialLogo.bgColor || '#2563eb',
       logo: initialLogo,
       customLogos: customLogos,
+      customBoxes: [],
       cash: 25000,
       debt: 0,
       rp: 10,
@@ -213,6 +264,9 @@ window.PhoneTycoon.Engine = (function () {
 
     devCost = Math.round((devCost * (seg.devCostMult || 1)) / 50) * 50;
     baseWeeks = baseWeeks * (seg.devWeeksMult || 1);
+
+    const boxEcon = calcBoxEconomics(config.box, config.segmentId);
+    unitCost += boxEcon.unitCost;
 
     devCost += marketing.cost;
     const staffFactor = getTeamDevSpeed();
@@ -402,6 +456,8 @@ window.PhoneTycoon.Engine = (function () {
       priceMod = Math.max(-2.6, -overRatio * 2.2);
     }
 
+    const boxEcon = calcBoxEconomics(cfg.box, cfg.segmentId);
+
     return {
       seg: seg,
       body: body,
@@ -412,9 +468,10 @@ window.PhoneTycoon.Engine = (function () {
       featScore: featScore,
       expectedTech: expected,
       segmentExpected: segmentExpected,
-      weightedRel: weightedRel,
+      weightedRel: weightedRel + boxEcon.ratingBonus,
       hardwareScore: hardwareScore,
-      priceMod: priceMod
+      priceMod: priceMod,
+      boxEcon: boxEcon
     };
   }
 
@@ -673,7 +730,9 @@ window.PhoneTycoon.Engine = (function () {
 
       // Fans growth from satisfied buyers
       if (units > 0 && phone.rating >= 6.5) {
-        state.fans += Math.round(units * ((phone.rating - 5.5) * 0.06));
+        const boxEcon = calcBoxEconomics(phone.config.box, phone.config.segmentId);
+        const fanMult = 1 + (boxEcon.fanBonusPct || 0) / 100;
+        state.fans += Math.round(units * ((phone.rating - 5.5) * 0.06) * fanMult);
       }
     }
 
@@ -847,6 +906,9 @@ window.PhoneTycoon.Engine = (function () {
       if (!state.customLogos) {
         state.customLogos = [];
       }
+      if (!state.customBoxes) {
+        state.customBoxes = [];
+      }
       state.paused = false;
       accumMs = 0;
       startLoop();
@@ -913,6 +975,23 @@ window.PhoneTycoon.Engine = (function () {
     return saved;
   }
 
+  function getCustomBoxes() {
+    return (state && state.customBoxes) ? state.customBoxes : [];
+  }
+
+  function saveCustomBox(boxObj) {
+    if (!state || !boxObj) return null;
+    const saved = JSON.parse(JSON.stringify(boxObj));
+    saved.id = 'box_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+    saved.name = String(saved.name || '').trim().slice(0, 26) || 'Коробка';
+    if (!state.customBoxes) state.customBoxes = [];
+    state.customBoxes.push(saved);
+    saveGame(true);
+    emit('toast', { text: 'Шаблон коробки збережено: ' + saved.name, type: 'success' });
+    emit('stateChange', state);
+    return saved;
+  }
+
   function renameCompany(newName) {
     if (!state) return;
     const clean = String(newName == null ? '' : newName).trim().slice(0, 32);
@@ -955,6 +1034,7 @@ window.PhoneTycoon.Engine = (function () {
     const proj = rel.project;
     const evalRes = rel.evaluation;
     const marketing = findById(DATA.MARKETING_CAMPAIGNS, proj.config.marketingId) || DATA.MARKETING_CAMPAIGNS[0];
+    const boxEcon = calcBoxEconomics(proj.config.box, proj.config.segmentId);
 
     const phone = {
       id: 'ph_' + Date.now() + '_' + Math.floor(Math.random() * 999),
@@ -971,7 +1051,7 @@ window.PhoneTycoon.Engine = (function () {
       lastWeekUnits: 0,
       totalRevenue: 0,
       totalProfit: -proj.devCost,
-      hype: Math.round(marketing.hype + evalRes.score * 4)
+      hype: Math.round(marketing.hype + evalRes.score * 4 + boxEcon.hypeBonus)
     };
 
     state.phones.unshift(phone);
@@ -1339,6 +1419,10 @@ window.PhoneTycoon.Engine = (function () {
     getAllLogos: getAllLogos,
     setCompanyLogo: setCompanyLogo,
     saveCustomLogo: saveCustomLogo,
+    getDefaultBox: getDefaultBox,
+    calcBoxEconomics: calcBoxEconomics,
+    getCustomBoxes: getCustomBoxes,
+    saveCustomBox: saveCustomBox,
     startPhoneProject: startPhoneProject,
     confirmReleasePhone: confirmReleasePhone,
     updatePhonePrice: updatePhonePrice,
