@@ -10,6 +10,7 @@ window.PhoneTycoon.UI = (function () {
   const LogoRenderer = window.PhoneTycoon.LogoRenderer;
   const BoxRenderer = window.PhoneTycoon.BoxRenderer;
   const StoreRenderer = window.PhoneTycoon.StoreRenderer;
+  const WorldMapRenderer = window.PhoneTycoon.WorldMapRenderer;
 
   let activeTab = 'models';
   let activeRndSubtab = 'components';
@@ -22,6 +23,10 @@ window.PhoneTycoon.UI = (function () {
   let boxDraft = null;
   let deferredInstallPrompt = null;
   let offlineCached = false;
+  let woMode = 'new'; // 'new' | 'hq'
+  let woTypeId = 'branch';
+  let woSelectedPoint = { x: 0.565, y: 0.295 };
+  let woRenamingId = null;
 
   function updateOfflineStatusUI() {
     const isOnline = navigator.onLine !== false;
@@ -366,7 +371,11 @@ window.PhoneTycoon.UI = (function () {
     $('hud-company-name').textContent = s.companyName;
 
     const office = DATA.OFFICE_TIERS[s.officeTier] || DATA.OFFICE_TIERS[0];
-    $('hud-office-label').textContent = office.name + ' • ' + (1 + s.employees.length) + '/' + office.maxStaff + ' місць';
+    const maxStaff = Engine.getMaxStaff ? Engine.getMaxStaff() : office.maxStaff;
+    $('hud-office-label').textContent = office.name + ' (' + (s.hqCountry || 'Україна') + ') • ' + (1 + s.employees.length) + '/' + maxStaff + ' місць';
+    if ($('hud-offices-count-badge')) {
+      $('hud-offices-count-badge').textContent = String(1 + (s.worldOffices ? s.worldOffices.length : 0));
+    }
 
     $('hud-cash').textContent = fmtMoney(s.cash);
     const deltaEl = $('hud-cash-delta');
@@ -441,6 +450,7 @@ window.PhoneTycoon.UI = (function () {
     const expParts = ['Оренда ' + fmtMoney(wStats.expenses.rent)];
     if (wStats.expenses.salaries > 0) expParts.push('ЗП ' + fmtMoney(wStats.expenses.salaries));
     if (wStats.expenses.stores > 0) expParts.push('Маг. ' + fmtMoney(wStats.expenses.stores));
+    if (wStats.expenses.worldOffices > 0) expParts.push('Філії ' + fmtMoney(wStats.expenses.worldOffices));
     if (wStats.expenses.interest > 0) expParts.push('% ' + fmtMoney(wStats.expenses.interest));
     $('stat-exp-detail').textContent = expParts.join(' • ');
     $('stat-dev-rp').textContent = '+' + wStats.rpPerWeek + ' RP • ' + wStats.devSpeed + 'x';
@@ -905,14 +915,16 @@ window.PhoneTycoon.UI = (function () {
   function renderTeamTab(container, s) {
     const office = DATA.OFFICE_TIERS[s.officeTier] || DATA.OFFICE_TIERS[0];
     const exp = Engine.getWeeklyExpenses();
+    const maxStaff = Engine.getMaxStaff ? Engine.getMaxStaff() : office.maxStaff;
 
     container.innerHTML = '';
 
     const summary = document.createElement('div');
     summary.className = 'card-subtle';
     summary.innerHTML =
-      '<div class="summary-row"><span>Приміщення:</span><strong>' + office.name + ' (' + (1 + s.employees.length) + '/' + office.maxStaff + ' місць)</strong></div>' +
-      '<div class="summary-row"><span>Оренда офісу:</span><strong>' + fmtMoney(exp.rent) + '/тиж</strong></div>' +
+      '<div class="summary-row"><span>Головний офіс:</span><strong>' + office.name + ' • ' + (s.hqCountry || 'Україна') + ' (' + (1 + s.employees.length) + '/' + maxStaff + ' місць)</strong></div>' +
+      '<div class="summary-row"><span>Офіси у світі:</span><strong>' + (1 + (s.worldOffices ? s.worldOffices.length : 0)) + ' лок. (оренда філій ' + fmtMoney(exp.worldOffices || 0) + '/тиж)</strong></div>' +
+      '<div class="summary-row"><span>Оренда головного офісу:</span><strong>' + fmtMoney(exp.rent) + '/тиж</strong></div>' +
       '<div class="summary-row"><span>Зарплати команди:</span><strong>' + fmtMoney(exp.salaries) + '/тиж</strong></div>';
     container.appendChild(summary);
 
@@ -970,7 +982,7 @@ window.PhoneTycoon.UI = (function () {
 
     const candList = document.createElement('div');
     candList.className = 'list-stack';
-    const hasSpace = 1 + s.employees.length < office.maxStaff;
+    const hasSpace = 1 + s.employees.length < maxStaff;
 
     for (let i = 0; i < s.candidates.length; i++) {
       const c = s.candidates[i];
@@ -2009,9 +2021,10 @@ window.PhoneTycoon.UI = (function () {
 
     $('btn-start-new').addEventListener('click', function () {
       const name = $('input-company-name').value.trim() || 'NovaPhone';
+      const hqCountry = ($('input-hq-country') && $('input-hq-country').value.trim()) || 'Україна';
       Audio.play('launch');
       closeModal('modal-start');
-      Engine.newGame(name, selectedStartColor, selectedStartLogo);
+      Engine.newGame(name, selectedStartColor, selectedStartLogo, hqCountry);
       OfficeRenderer.init($('officeCanvas'), Engine.getState);
     });
     $('btn-start-custom-logo').addEventListener('click', function () {
@@ -2265,6 +2278,75 @@ window.PhoneTycoon.UI = (function () {
         showToast(res.error, 'error');
       }
     });
+
+    if ($('btn-open-world-offices')) {
+      $('btn-open-world-offices').addEventListener('click', function () {
+        Audio.play('click');
+        openWorldOfficesModal();
+      });
+    }
+    if ($('btn-close-world-offices')) {
+      $('btn-close-world-offices').addEventListener('click', function () {
+        closeModal('modal-world-offices');
+      });
+    }
+    if ($('btn-wo-mode-new')) {
+      $('btn-wo-mode-new').addEventListener('click', function () {
+        Audio.play('click');
+        woMode = 'new';
+        renderWorldOfficesModal();
+      });
+    }
+    if ($('btn-wo-mode-hq')) {
+      $('btn-wo-mode-hq').addEventListener('click', function () {
+        const s = Engine.getState();
+        Audio.play('click');
+        woMode = 'hq';
+        if (s) {
+          woSelectedPoint = s.hqCoords ? { x: s.hqCoords.x, y: s.hqCoords.y } : { x: 0.565, y: 0.295 };
+          if ($('wo-country-input')) $('wo-country-input').value = s.hqCountry || 'Україна';
+        }
+        renderWorldOfficesModal();
+      });
+    }
+    if ($('worldMapCanvas')) {
+      $('worldMapCanvas').addEventListener('click', function (e) {
+        if (!WorldMapRenderer) return;
+        const coords = WorldMapRenderer.getNormalizedCoords($('worldMapCanvas'), e.clientX, e.clientY);
+        woSelectedPoint = coords;
+        const near = WorldMapRenderer.findNearestPreset(coords.x, coords.y);
+        if (near && $('wo-country-input')) {
+          $('wo-country-input').value = near.name;
+        }
+        Audio.play('click');
+        redrawWorldMap();
+      });
+    }
+    if ($('wo-country-input')) {
+      $('wo-country-input').addEventListener('input', function () {
+        redrawWorldMap();
+      });
+    }
+    if ($('btn-wo-place')) {
+      $('btn-wo-place').addEventListener('click', function () {
+        const country = ($('wo-country-input') && $('wo-country-input').value.trim()) || '';
+        if (woMode === 'hq') {
+          const res = Engine.setHqLocation(country, woSelectedPoint.x, woSelectedPoint.y);
+          if (res.ok) Audio.play('unlock');
+          else {
+            Audio.play('error');
+            showToast(res.error, 'error');
+          }
+        } else {
+          const res = Engine.openWorldOffice(country, woTypeId, woSelectedPoint.x, woSelectedPoint.y);
+          if (res.ok) Audio.play('unlock');
+          else {
+            Audio.play('error');
+            showToast(res.error, 'error');
+          }
+        }
+      });
+    }
 
     $('btn-open-bank').addEventListener('click', function () {
       Audio.play('click');
@@ -2546,11 +2628,224 @@ window.PhoneTycoon.UI = (function () {
     });
   }
 
+  function redrawWorldMap() {
+    const s = Engine.getState();
+    const canvas = $('worldMapCanvas');
+    if (!s || !canvas || !WorldMapRenderer) return;
+    WorldMapRenderer.drawWorldMap(canvas, s, woSelectedPoint, {
+      mode: woMode,
+      draftCountry: $('wo-country-input') ? $('wo-country-input').value : ''
+    });
+  }
+
+  function openWorldOfficesModal() {
+    const s = Engine.getState();
+    if (!s) return;
+    woMode = 'new';
+    woRenamingId = null;
+    if (!woSelectedPoint) {
+      woSelectedPoint = { x: 0.506, y: 0.285 };
+    }
+    if ($('wo-country-input') && !$('wo-country-input').value.trim()) {
+      $('wo-country-input').value = 'Німеччина';
+    }
+    openModal('modal-world-offices');
+    renderWorldOfficesModal();
+  }
+
+  function renderWorldOfficesModal() {
+    const s = Engine.getState();
+    if (!s || !$('modal-world-offices')) return;
+
+    if ($('btn-wo-mode-new')) $('btn-wo-mode-new').classList.toggle('active', woMode === 'new');
+    if ($('btn-wo-mode-hq')) $('btn-wo-mode-hq').classList.toggle('active', woMode === 'hq');
+    if ($('wo-type-section')) $('wo-type-section').classList.toggle('hidden', woMode === 'hq');
+
+    // Quick country preset chips
+    const presetWrap = $('wo-country-presets');
+    if (presetWrap) {
+      presetWrap.innerHTML = '';
+      (DATA.WORLD_COUNTRY_PRESETS || []).forEach(function (p) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip-btn';
+        chip.textContent = p.name;
+        chip.onclick = function () {
+          Audio.play('click');
+          woSelectedPoint = { x: p.x, y: p.y };
+          if ($('wo-country-input')) $('wo-country-input').value = p.name;
+          redrawWorldMap();
+        };
+        presetWrap.appendChild(chip);
+      });
+    }
+
+    // Office type cards
+    const typeWrap = $('wo-type-grid');
+    const types = DATA.WORLD_OFFICE_TYPES || [];
+    if (typeWrap) {
+      typeWrap.innerHTML = '';
+      types.forEach(function (t) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wo-type-card' + (woTypeId === t.id ? ' active' : '');
+        btn.innerHTML =
+          '<div><strong>' + t.icon + ' ' + t.name + '</strong></div>' +
+          '<div class="muted-text" style="font-size:12px">' + fmtMoney(t.openCost) + ' • +' + t.extraStaff + ' місць • +' + t.rpBonus + ' RP • +' + t.salesBoostPct + '% продж.</div>';
+        btn.onclick = function () {
+          Audio.play('click');
+          woTypeId = t.id;
+          renderWorldOfficesModal();
+        };
+        typeWrap.appendChild(btn);
+      });
+    }
+
+    const activeType = types.find(function (t) { return t.id === woTypeId; }) || types[0];
+    const placeBtn = $('btn-wo-place');
+    if (placeBtn) {
+      if (woMode === 'hq') {
+        placeBtn.textContent = 'Зберегти країну та позицію HQ';
+        placeBtn.disabled = false;
+      } else {
+        placeBtn.textContent = 'Розмістити офіс (' + fmtMoney(activeType ? activeType.openCost : 8000) + ')';
+        placeBtn.disabled = !!(activeType && s.cash < activeType.openCost);
+      }
+    }
+
+    // Summary strip
+    const sum = Engine.getWorldOfficesSummary();
+    const sumEl = $('wo-summary');
+    if (sumEl) {
+      sumEl.innerHTML =
+        '<div class="summary-row"><span>Головний офіс (HQ):</span><strong>★ ' + (s.hqCountry || 'Україна') + '</strong></div>' +
+        '<div class="summary-row"><span>Міжнародних офісів:</span><strong>' + sum.count + ' (+' + sum.extraStaff + ' робочих місць)</strong></div>' +
+        '<div class="summary-row"><span>Сумарні бонуси:</span><strong>+' + sum.salesBoostPct + '% продажі • +' + sum.rpBonus + ' RP/тиж • +' + Math.round(sum.devSpeedBonus * 100) + '% швидк.</strong></div>' +
+        '<div class="summary-row"><span>Оренда філій:</span><strong>' + fmtMoney(sum.weeklyRent) + '/тиж</strong></div>';
+    }
+
+    // Opened offices list
+    const listEl = $('wo-offices-list');
+    if (listEl) {
+      listEl.innerHTML = '';
+      const offices = s.worldOffices || [];
+      if (offices.length === 0) {
+        listEl.innerHTML = '<div class="muted-text">Поки що відкрито лише головний офіс у країні: <strong>' + (s.hqCountry || 'Україна') + '</strong>. Натисніть на карту та додайте міжнародні філії!</div>';
+      } else {
+        offices.forEach(function (entry, idx) {
+          const curIdx = types.findIndex(function (t) { return t.id === entry.typeId; });
+          const def = types[curIdx] || types[0];
+          const nextDef = curIdx >= 0 && curIdx < types.length - 1 ? types[curIdx + 1] : null;
+          const card = document.createElement('div');
+          card.className = 'item-card unlocked';
+          card.innerHTML =
+            '<div class="item-head">' +
+              '<div>' +
+                '<h4>' + def.icon + ' ' + entry.country + ' <span class="badge badge-good">' + def.name + '</span></h4>' +
+                '<span class="muted-text">Відкрито: ' + entry.openedYear + ' Т' + entry.openedWeek + '</span>' +
+              '</div>' +
+              '<button class="btn btn-secondary btn-sm" data-act="focus">📍 На карті</button>' +
+            '</div>' +
+            '<div class="item-meta">' +
+              '<span>Місця: <strong>+' + def.extraStaff + '</strong></span>' +
+              '<span>Продажі: <strong>+' + def.salesBoostPct + '%</strong></span>' +
+              '<span>R&amp;D: <strong>+' + def.rpBonus + ' RP/тиж</strong></span>' +
+              '<span>Оренда: <strong>' + fmtMoney(def.weeklyRent) + '/тиж</strong></span>' +
+            '</div>';
+
+          card.querySelector('[data-act="focus"]').onclick = function () {
+            woSelectedPoint = { x: entry.x, y: entry.y };
+            if ($('wo-country-input')) $('wo-country-input').value = entry.country;
+            redrawWorldMap();
+          };
+
+          if (woRenamingId === entry.id) {
+            const renameRow = document.createElement('div');
+            renameRow.className = 'wo-inline-rename';
+            renameRow.innerHTML =
+              '<input type="text" maxlength="32" value="' + entry.country + '" placeholder="Нова назва країни">' +
+              '<button type="button" class="btn btn-primary btn-sm">Зберегти</button>' +
+              '<button type="button" class="btn btn-secondary btn-sm">Скасувати</button>';
+            const inp = renameRow.querySelector('input');
+            const btns = renameRow.querySelectorAll('button');
+            btns[0].onclick = function () {
+              const res = Engine.renameWorldOffice(entry.id, inp.value);
+              if (res.ok) {
+                Audio.play('unlock');
+                woRenamingId = null;
+              } else {
+                Audio.play('error');
+                showToast(res.error, 'error');
+              }
+            };
+            btns[1].onclick = function () {
+              woRenamingId = null;
+              renderWorldOfficesModal();
+            };
+            card.appendChild(renameRow);
+          }
+
+          const actRow = document.createElement('div');
+          actRow.className = 'item-actions';
+
+          const renameBtn = document.createElement('button');
+          renameBtn.className = 'btn btn-secondary btn-sm';
+          renameBtn.textContent = '✎ Змінити країну';
+          renameBtn.onclick = function () {
+            woRenamingId = entry.id;
+            renderWorldOfficesModal();
+          };
+          actRow.appendChild(renameBtn);
+
+          if (nextDef) {
+            const upCost = Math.max(1000, nextDef.openCost - def.openCost);
+            const upBtn = document.createElement('button');
+            upBtn.className = 'btn btn-primary btn-sm';
+            upBtn.disabled = s.cash < upCost;
+            upBtn.textContent = 'До «' + nextDef.name + '» (' + fmtMoney(upCost) + ')';
+            upBtn.onclick = function () {
+              const res = Engine.upgradeWorldOffice(entry.id);
+              if (res.ok) Audio.play('unlock');
+              else {
+                Audio.play('error');
+                showToast(res.error, 'error');
+              }
+            };
+            actRow.appendChild(upBtn);
+          }
+
+          const refund = Math.round(def.openCost * 0.3);
+          const closeBtn = document.createElement('button');
+          closeBtn.className = 'btn btn-danger-outline btn-sm';
+          closeBtn.textContent = 'Закрити (+' + fmtMoney(refund) + ')';
+          closeBtn.onclick = function () {
+            const res = Engine.closeWorldOffice(entry.id);
+            if (res.ok) Audio.play('click');
+            else {
+              Audio.play('error');
+              showToast(res.error, 'error');
+            }
+          };
+          actRow.appendChild(closeBtn);
+
+          card.appendChild(actRow);
+          listEl.appendChild(card);
+        });
+      }
+    }
+
+    redrawWorldMap();
+    requestAnimationFrame(redrawWorldMap);
+  }
+
   function bindEngineEvents() {
     Engine.on('stateChange', function () {
       renderHUD();
       renderActiveSales();
       renderTabContent();
+      if ($('modal-world-offices') && !$('modal-world-offices').classList.contains('hidden')) {
+        renderWorldOfficesModal();
+      }
     });
     Engine.on('projectReady', function (payload) {
       showReleaseModal(payload);

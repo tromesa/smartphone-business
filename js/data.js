@@ -1020,5 +1020,63 @@ window.PhoneTycoon.DATA = {
       repBonus: 15,
       desc: 'Найпрестижніший мега-магазин світу для VIP-покупців.'
     }
+  ],
+
+  WORLD_OFFICE_TYPES: [
+    {
+      id: 'branch',
+      name: 'Представництво',
+      icon: '🏢',
+      openCost: 8000,
+      weeklyRent: 500,
+      extraStaff: 2,
+      salesBoostPct: 6,
+      rpBonus: 1.0,
+      devSpeedBonus: 0.12,
+      repBonus: 2,
+      desc: 'Локальний офіс для виходу на ринок країни та найму спеціалістів.'
+    },
+    {
+      id: 'rd_hub',
+      name: 'R&D-центр',
+      icon: '🔬',
+      openCost: 24000,
+      weeklyRent: 1400,
+      extraStaff: 4,
+      salesBoostPct: 8,
+      rpBonus: 3.5,
+      devSpeedBonus: 0.25,
+      repBonus: 4,
+      desc: 'Інженерний центр, що прискорює розробку та приносить багато RP.'
+    },
+    {
+      id: 'regional_hq',
+      name: 'Регіональний кампус',
+      icon: '🌐',
+      openCost: 65000,
+      weeklyRent: 3200,
+      extraStaff: 6,
+      salesBoostPct: 16,
+      rpBonus: 5.0,
+      devSpeedBonus: 0.40,
+      repBonus: 7,
+      desc: 'Великий міжнародний офіс із максимальним впливом на регіон.'
+    }
+  ],
+
+  WORLD_COUNTRY_PRESETS: [
+    { name: 'Україна', x: 0.565, y: 0.295 },
+    { name: 'Польща', x: 0.532, y: 0.280 },
+    { name: 'Німеччина', x: 0.506, y: 0.285 },
+    { name: 'Велика Британія', x: 0.470, y: 0.270 },
+    { name: 'США', x: 0.215, y: 0.355 },
+    { name: 'Канада', x: 0.220, y: 0.235 },
+    { name: 'Бразилія', x: 0.335, y: 0.655 },
+    { name: 'ОАЕ', x: 0.625, y: 0.445 },
+    { name: 'Індія', x: 0.695, y: 0.470 },
+    { name: 'Китай', x: 0.770, y: 0.375 },
+    { name: 'Південна Корея', x: 0.822, y: 0.365 },
+    { name: 'Японія', x: 0.855, y: 0.370 },
+    { name: 'Австралія', x: 0.840, y: 0.745 }
   ]
 };

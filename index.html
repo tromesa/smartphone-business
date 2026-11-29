@@ -117,6 +117,9 @@
           <button id="btn-office-upgrade" class="btn btn-secondary">
             🏢 <span id="btn-office-text">Покращити офіс</span>
           </button>
+          <button id="btn-open-world-offices" class="btn btn-secondary">
+            🌍 Офіси у світі <span id="hud-offices-count-badge" class="office-count-badge">1</span>
+          </button>
           <button id="btn-open-bank" class="btn btn-secondary">
             🏦 Банк <span id="hud-debt-badge" class="debt-badge hidden"></span>
           </button>
@@ -193,6 +196,11 @@
           <label for="input-company-name">Назва вашої компанії</label>
           <input type="text" id="input-company-name" maxlength="32" value="NovaPhone" placeholder="Наприклад: NovaPhone 360">
           <span class="hint-text">Дозволено літери, цифри та символи</span>
+        </div>
+
+        <div class="form-group">
+          <label for="input-hq-country">Країна головного офісу</label>
+          <input type="text" id="input-hq-country" maxlength="32" value="Україна" placeholder="Наприклад: Україна, США, Японія...">
         </div>
 
         <div class="form-group">
@@ -756,6 +764,49 @@
     </div>
   </div>
 
+  <!-- World Offices Modal -->
+  <div id="modal-world-offices" class="modal-backdrop hidden">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <h2>🌍 Офіси компанії по світу</h2>
+          <p class="muted-text">Розміщуйте офіси на карті світу та вписуйте назву будь-якої країни</p>
+        </div>
+        <button id="btn-close-world-offices" class="close-btn" aria-label="Закрити">✕</button>
+      </div>
+      <div class="modal-body world-offices-body">
+        <div class="world-map-wrap">
+          <div class="wo-mode-row">
+            <button type="button" id="btn-wo-mode-new" class="chip-btn active">+ Новий офіс</button>
+            <button type="button" id="btn-wo-mode-hq" class="chip-btn">★ Перемістити / змінити HQ</button>
+          </div>
+          <canvas id="worldMapCanvas" class="world-map-canvas"></canvas>
+          <p class="hint-text">Натисніть на будь-яку точку карти світу, оберіть пресет або впишіть власну назву країни</p>
+        </div>
+
+        <div class="wo-controls-grid">
+          <div class="form-group">
+            <label for="wo-country-input">Назва країни</label>
+            <input type="text" id="wo-country-input" maxlength="32" placeholder="Введіть назву будь-якої країни...">
+            <div id="wo-country-presets" class="wo-preset-row"></div>
+          </div>
+
+          <div id="wo-type-section" class="form-group">
+            <label>Тип нового офісу</label>
+            <div id="wo-type-grid" class="wo-type-grid"></div>
+          </div>
+        </div>
+
+        <div class="wo-action-bar">
+          <button type="button" id="btn-wo-place" class="btn btn-primary">Розмістити офіс ($8,000)</button>
+        </div>
+
+        <div id="wo-summary" class="card-subtle"></div>
+        <div id="wo-offices-list" class="list-stack"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-container" class="toast-container"></div>
 
   <script src="js/data.js"></script>
@@ -765,6 +816,7 @@
   <script src="js/canvas-phone.js"></script>
   <script src="js/canvas-office.js"></script>
   <script src="js/canvas-store.js"></script>
+  <script src="js/canvas-world.js"></script>
   <script src="js/canvas-chart.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/ui.js"></script>

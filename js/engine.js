@@ -178,14 +178,22 @@ window.PhoneTycoon.Engine = (function () {
     };
   }
 
-  function createInitialState(companyName, brandColor, logoObj) {
+  function createInitialState(companyName, brandColor, logoObj, hqCountry) {
     const cleanCompany = String(companyName == null ? '' : companyName).trim().slice(0, 32) || 'NovaPhone';
+    const cleanCountry = String(hqCountry == null ? '' : hqCountry).trim().slice(0, 32) || 'Україна';
+    const presetMatch = (DATA.WORLD_COUNTRY_PRESETS || []).find(function (p) {
+      return p.name.toLowerCase() === cleanCountry.toLowerCase();
+    });
+    const hqCoords = presetMatch ? { x: presetMatch.x, y: presetMatch.y } : { x: 0.565, y: 0.295 };
     const initialLogo = logoObj ? JSON.parse(JSON.stringify(logoObj)) : getDefaultLogo(brandColor);
     const customLogos = initialLogo && initialLogo.isCustom ? [JSON.parse(JSON.stringify(initialLogo))] : [];
     return {
       version: 1,
       started: true,
       companyName: cleanCompany,
+      hqCountry: cleanCountry,
+      hqCoords: hqCoords,
+      worldOffices: [],
       brandColor: brandColor || initialLogo.bgColor || '#2563eb',
       logo: initialLogo,
       customLogos: customLogos,
@@ -290,9 +298,46 @@ window.PhoneTycoon.Engine = (function () {
     };
   }
 
+  function getWorldOfficesSummary() {
+    const empty = { count: 0, extraStaff: 0, salesBoostPct: 0, rpBonus: 0, devSpeedBonus: 0, weeklyRent: 0 };
+    if (!state || !state.worldOffices || state.worldOffices.length === 0) return empty;
+    const types = DATA.WORLD_OFFICE_TYPES || [];
+    let count = 0;
+    let extraStaff = 0;
+    let salesBoostPct = 0;
+    let rpBonus = 0;
+    let devSpeedBonus = 0;
+    let weeklyRent = 0;
+    for (let i = 0; i < state.worldOffices.length; i++) {
+      const entry = state.worldOffices[i];
+      const def = findById(types, entry.typeId) || types[0];
+      if (!def) continue;
+      count += 1;
+      extraStaff += def.extraStaff || 0;
+      salesBoostPct += def.salesBoostPct || 0;
+      rpBonus += def.rpBonus || 0;
+      devSpeedBonus += def.devSpeedBonus || 0;
+      weeklyRent += def.weeklyRent || 0;
+    }
+    return {
+      count: count,
+      extraStaff: extraStaff,
+      salesBoostPct: salesBoostPct,
+      rpBonus: Math.round(rpBonus * 10) / 10,
+      devSpeedBonus: Math.round(devSpeedBonus * 100) / 100,
+      weeklyRent: weeklyRent
+    };
+  }
+
+  function getMaxStaff() {
+    if (!state) return 2;
+    const office = DATA.OFFICE_TIERS[state.officeTier] || DATA.OFFICE_TIERS[0];
+    return office.maxStaff + getWorldOfficesSummary().extraStaff;
+  }
+
   function getTeamDevSpeed() {
     if (!state) return 1.0;
-    let speed = 1.0;
+    let speed = 1.0 + getWorldOfficesSummary().devSpeedBonus;
     for (let i = 0; i < state.employees.length; i++) {
       const emp = state.employees[i];
       speed += 0.22 + (emp.stats.speed || 15) / 140;
@@ -303,7 +348,7 @@ window.PhoneTycoon.Engine = (function () {
 
   function getRpPerWeek() {
     if (!state) return 1.5;
-    let rpGain = 1.5;
+    let rpGain = 1.5 + getWorldOfficesSummary().rpBonus;
     for (let i = 0; i < state.employees.length; i++) {
       const emp = state.employees[i];
       if (emp.role === 'researcher') {
@@ -374,20 +419,22 @@ window.PhoneTycoon.Engine = (function () {
   }
 
   function getWeeklyExpenses() {
-    if (!state) return { rent: 0, salaries: 0, stores: 0, interest: 0, total: 0 };
+    if (!state) return { rent: 0, salaries: 0, stores: 0, worldOffices: 0, interest: 0, total: 0 };
     const office = DATA.OFFICE_TIERS[state.officeTier] || DATA.OFFICE_TIERS[0];
     let salaries = 0;
     for (let i = 0; i < state.employees.length; i++) {
       salaries += state.employees[i].salary;
     }
     const storeStats = getStoresSummary();
+    const woStats = getWorldOfficesSummary();
     const interest = state.debt > 0 ? Math.round(state.debt * 0.03) : 0;
     return {
       rent: office.weeklyRent,
       salaries: salaries,
       stores: storeStats.weeklyUpkeep,
+      worldOffices: woStats.weeklyRent,
       interest: interest,
-      total: office.weeklyRent + salaries + storeStats.weeklyUpkeep + interest
+      total: office.weeklyRent + salaries + storeStats.weeklyUpkeep + woStats.weeklyRent + interest
     };
   }
 
@@ -395,7 +442,7 @@ window.PhoneTycoon.Engine = (function () {
     if (!state) {
       return {
         revenue: 0,
-        expenses: { rent: 0, salaries: 0, stores: 0, interest: 0, total: 0 },
+        expenses: { rent: 0, salaries: 0, stores: 0, worldOffices: 0, interest: 0, total: 0 },
         netProfit: 0,
         rpPerWeek: 1.5,
         devSpeed: 1.0,
@@ -571,11 +618,12 @@ window.PhoneTycoon.Engine = (function () {
     const priceMult = computePriceElasticity(cfg.retailPrice, hw.seg, hw.devType.priceMult);
     const mktTeamBonus = getMarketingBonus();
     const storeStats = getStoresSummary();
-    const storeSalesMult = 1 + storeStats.salesBoostPct / 100;
+    const woStats = getWorldOfficesSummary();
+    const totalRetailSalesMult = 1 + (storeStats.salesBoostPct + woStats.salesBoostPct) / 100;
 
     const baseFirstWeek =
       hw.seg.baseDemand * (hw.devType.demandMult || 1) * 0.35 * ratingFactor * 1.35 * trendMult *
-      priceMult * fanFactor * repFactor * hypeFactor * mktTeamBonus * storeSalesMult;
+      priceMult * fanFactor * repFactor * hypeFactor * mktTeamBonus * totalRetailSalesMult;
 
     const estFirstWeekUnitsMin = Math.max(0, Math.round(baseFirstWeek * 0.9));
     const estFirstWeekUnitsMax = Math.max(estFirstWeekUnitsMin, Math.round(baseFirstWeek * 1.1));
@@ -738,7 +786,8 @@ window.PhoneTycoon.Engine = (function () {
     // 3. Weekly Sales of Active Phones
     const marketingBonus = getMarketingBonus();
     const storeStats = getStoresSummary();
-    const storeSalesMult = 1 + storeStats.salesBoostPct / 100;
+    const woStats = getWorldOfficesSummary();
+    const storeSalesMult = 1 + (storeStats.salesBoostPct + woStats.salesBoostPct) / 100;
 
     const trendObj = findById(DATA.TRENDS, state.currentTrend.trendId) || DATA.TRENDS[0];
     let weeklyRevenue = 0;
@@ -929,8 +978,8 @@ window.PhoneTycoon.Engine = (function () {
   }
 
   // Public Actions
-  function newGame(companyName, brandColor, logoObj) {
-    state = createInitialState(companyName, brandColor, logoObj);
+  function newGame(companyName, brandColor, logoObj, hqCountry) {
+    state = createInitialState(companyName, brandColor, logoObj, hqCountry);
     accumMs = 0;
     saveGame(true);
     startLoop();
@@ -997,6 +1046,15 @@ window.PhoneTycoon.Engine = (function () {
       }
       if (!state.stores) {
         state.stores = [];
+      }
+      if (!state.hqCountry) {
+        state.hqCountry = 'Україна';
+      }
+      if (!state.hqCoords) {
+        state.hqCoords = { x: 0.565, y: 0.295 };
+      }
+      if (!state.worldOffices) {
+        state.worldOffices = [];
       }
       state.paused = false;
       accumMs = 0;
@@ -1419,10 +1477,9 @@ window.PhoneTycoon.Engine = (function () {
 
   function hireEmployee(candidateId) {
     if (!state) return { ok: false, error: 'Гра не запущена.' };
-    const office = DATA.OFFICE_TIERS[state.officeTier] || DATA.OFFICE_TIERS[0];
     // +1 is Founder
-    if (1 + state.employees.length >= office.maxStaff) {
-      return { ok: false, error: 'У поточному офісі немає вільних робочих місць. Покращте офіс!' };
+    if (1 + state.employees.length >= getMaxStaff()) {
+      return { ok: false, error: 'У поточних офісах немає вільних робочих місць. Покращте офіс або відкрийте філію у світі!' };
     }
     const idx = state.candidates.findIndex(function (c) { return c.id === candidateId; });
     if (idx === -1) return { ok: false, error: 'Кандидат більше недоступний.' };
@@ -1544,6 +1601,118 @@ window.PhoneTycoon.Engine = (function () {
     return { ok: true };
   }
 
+  function clampCoord(val, minV, maxV, fallback) {
+    const n = Number(val);
+    if (!isFinite(n)) return fallback;
+    return Math.max(minV, Math.min(maxV, n));
+  }
+
+  function setHqLocation(country, x, y) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    const clean = String(country == null ? '' : country).trim().slice(0, 32);
+    if (!clean) return { ok: false, error: 'Введіть назву країни для головного офісу.' };
+    state.hqCountry = clean;
+    if (isFinite(Number(x)) && isFinite(Number(y))) {
+      state.hqCoords = {
+        x: clampCoord(x, 0.03, 0.97, 0.565),
+        y: clampCoord(y, 0.06, 0.94, 0.295)
+      };
+    }
+    saveGame(true);
+    emit('toast', { text: 'Головний офіс: ' + clean, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function openWorldOffice(country, typeId, x, y) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    if (!state.worldOffices) state.worldOffices = [];
+    const clean = String(country == null ? '' : country).trim().slice(0, 32);
+    if (!clean) return { ok: false, error: 'Введіть назву країни для нового офісу.' };
+    const types = DATA.WORLD_OFFICE_TYPES || [];
+    const def = findById(types, typeId) || types[0];
+    if (!def) return { ok: false, error: 'Невідомий тип офісу.' };
+    if (state.cash < def.openCost) {
+      return { ok: false, error: 'Недостатньо коштів (потрібно $' + def.openCost.toLocaleString('en-US') + ').' };
+    }
+
+    state.cash -= def.openCost;
+    state.worldOffices.push({
+      id: 'wo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      country: clean,
+      typeId: def.id,
+      x: clampCoord(x, 0.03, 0.97, 0.5),
+      y: clampCoord(y, 0.06, 0.94, 0.45),
+      openedYear: state.year,
+      openedWeek: state.week
+    });
+    state.reputation = Math.min(100, state.reputation + (def.repBonus || 2));
+    addNews(state.companyName + ' відкрила офіс (' + def.name + ') у країні: ' + clean + '!');
+    saveGame(true);
+    emit('toast', { text: def.icon + ' Відкрито офіс у країні: ' + clean, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function renameWorldOffice(officeId, newCountry) {
+    if (!state || !state.worldOffices) return { ok: false, error: 'Гра не запущена.' };
+    const clean = String(newCountry == null ? '' : newCountry).trim().slice(0, 32);
+    if (!clean) return { ok: false, error: 'Назва країни не може бути порожньою.' };
+    const entry = findById(state.worldOffices, officeId);
+    if (!entry) return { ok: false, error: 'Офіс не знайдено.' };
+    entry.country = clean;
+    saveGame(true);
+    emit('toast', { text: 'Країну офісу змінено на: ' + clean, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function upgradeWorldOffice(officeId) {
+    if (!state || !state.worldOffices) return { ok: false, error: 'Гра не запущена.' };
+    const entry = findById(state.worldOffices, officeId);
+    if (!entry) return { ok: false, error: 'Офіс не знайдено.' };
+    const types = DATA.WORLD_OFFICE_TYPES || [];
+    const curIdx = types.findIndex(function (t) { return t.id === entry.typeId; });
+    if (curIdx === -1 || curIdx >= types.length - 1) {
+      return { ok: false, error: 'Досягнуто максимального рівня цього офісу.' };
+    }
+    const curDef = types[curIdx];
+    const nextDef = types[curIdx + 1];
+    const cost = Math.max(1000, nextDef.openCost - curDef.openCost);
+    if (state.cash < cost) {
+      return { ok: false, error: 'Недостатньо коштів (потрібно $' + cost.toLocaleString('en-US') + ').' };
+    }
+    state.cash -= cost;
+    entry.typeId = nextDef.id;
+    state.reputation = Math.min(100, state.reputation + 2);
+    addNews(state.companyName + ' розширила офіс у країні ' + entry.country + ' до рівня: ' + nextDef.name + '.');
+    saveGame(true);
+    emit('toast', { text: entry.country + ': оновлено до ' + nextDef.name, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function closeWorldOffice(officeId) {
+    if (!state || !state.worldOffices) return { ok: false, error: 'Гра не запущена.' };
+    const idx = state.worldOffices.findIndex(function (o) { return o.id === officeId; });
+    if (idx === -1) return { ok: false, error: 'Офіс не знайдено.' };
+    const entry = state.worldOffices[idx];
+    const types = DATA.WORLD_OFFICE_TYPES || [];
+    const def = findById(types, entry.typeId) || types[0];
+    const extra = def ? (def.extraStaff || 0) : 0;
+    if (getMaxStaff() - extra < 1 + state.employees.length) {
+      return { ok: false, error: 'Спочатку звільніть частину працівників, щоб закрити цей офіс.' };
+    }
+    const refund = def ? Math.round(def.openCost * 0.3) : 0;
+    state.worldOffices.splice(idx, 1);
+    state.cash += refund;
+    addNews(state.companyName + ' закрила офіс у країні ' + entry.country + '.');
+    saveGame(true);
+    emit('toast', { text: 'Офіс у країні ' + entry.country + ' закрито (+$' + refund.toLocaleString('en-US') + ').', type: 'info' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
   function takeLoan(amount) {
     if (!state) return { ok: false, error: 'Гра не запущена.' };
     if (state.debt + amount > 150000) {
@@ -1641,6 +1810,13 @@ window.PhoneTycoon.Engine = (function () {
     fireEmployee: fireEmployee,
     refreshCandidates: refreshCandidates,
     upgradeOffice: upgradeOffice,
+    getWorldOfficesSummary: getWorldOfficesSummary,
+    getMaxStaff: getMaxStaff,
+    setHqLocation: setHqLocation,
+    openWorldOffice: openWorldOffice,
+    renameWorldOffice: renameWorldOffice,
+    upgradeWorldOffice: upgradeWorldOffice,
+    closeWorldOffice: closeWorldOffice,
     getStoresSummary: getStoresSummary,
     getStoreUpgradeCost: getStoreUpgradeCost,
     openStore: openStore,
