@@ -2005,6 +2005,142 @@ input[type="color"] {
   min-width: 150px;
 }
 
+/* Live News Ticker & Modal */
+.news-ticker-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.news-ticker-bar:hover {
+  background: #f8fafc;
+}
+
+.news-live-pill {
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.news-ticker-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.news-unread-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.news-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.news-pr-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.news-pr-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.news-pr-row input {
+  flex: 1;
+  min-width: 200px;
+}
+
+.news-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 400px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.news-article-card {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.news-article-card.unread {
+  border-left: 3px solid var(--primary);
+  background: #f8fafc;
+}
+
+.news-article-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.news-article-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.news-article-body {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.news-impact-pill {
+  align-self: flex-start;
+  margin-top: 2px;
+  background: #ecfdf5;
+  color: #166534;
+  border: 1px solid #bbf7d0;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+}
+
+.badge-info {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
 @keyframes toastIn {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
@@ -2109,6 +2245,14 @@ input[type="color"] {
         <button id="btn-menu" class="btn btn-secondary btn-sm">Зберегти / Нова</button>
       </div>
     </header>
+
+    <!-- Live Industry News Ticker -->
+    <div id="news-ticker-bar" class="news-ticker-bar card" role="button" tabindex="0" title="Натисніть, щоб відкрити стрічку новин">
+      <span class="news-live-pill">📰 НОВИНИ</span>
+      <span id="news-ticker-text" class="news-ticker-text">Очікування свіжих новин індустрії...</span>
+      <span id="news-unread-badge" class="news-unread-badge hidden">0</span>
+      <button type="button" id="btn-open-news" class="btn btn-secondary btn-sm">Усі новини</button>
+    </div>
 
     <!-- Main Workspace -->
     <main class="workspace">
@@ -2841,6 +2985,30 @@ input[type="color"] {
 
         <div id="wo-summary" class="card-subtle"></div>
         <div id="wo-offices-list" class="list-stack"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- News Center Modal -->
+  <div id="modal-news" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2>📰 Новини індустрії та преса</h2>
+          <p class="muted-text">Головні події світу технологій, релізи, конкуренти та власні прес-релізи</p>
+        </div>
+        <button id="btn-close-news" class="close-btn" aria-label="Закрити">✕</button>
+      </div>
+      <div class="modal-body news-modal-body">
+        <div class="news-pr-box card-subtle">
+          <div class="news-pr-row">
+            <input type="text" id="news-pr-input" maxlength="90" placeholder="Впишіть заголовок свого прес-релізу (або залиште порожнім)...">
+            <button type="button" id="btn-publish-pr" class="btn btn-primary btn-sm">📢 Прес-реліз ($1,500)</button>
+          </div>
+          <span id="news-pr-hint" class="hint-text">Прес-реліз дає +15 фанатів, +12 хайпу моделям і +1 репутацію</span>
+        </div>
+        <div id="news-filter-row" class="chip-row"></div>
+        <div id="news-feed-list" class="news-feed-list"></div>
       </div>
     </div>
   </div>
@@ -3928,6 +4096,124 @@ window.PhoneTycoon.DATA = {
     { name: 'Південна Корея', x: 0.822, y: 0.365 },
     { name: 'Японія', x: 0.855, y: 0.370 },
     { name: 'Австралія', x: 0.840, y: 0.745 }
+  ],
+
+  NEWS_OUTLETS: [
+    'TechUA',
+    'GlobalTech Daily',
+    'GadgetReview',
+    'БізнесВісник',
+    'Digital Pulse'
+  ],
+
+  NEWS_CATEGORIES: [
+    { id: 'all', label: 'Усі', badgeClass: 'badge-info' },
+    { id: 'release', label: '🔥 Релізи', badgeClass: 'badge-good' },
+    { id: 'market', label: '📈 Ринок', badgeClass: 'badge-info' },
+    { id: 'competitor', label: '⚔️ Конкуренти', badgeClass: 'badge-warn' },
+    { id: 'company', label: '🏢 Компанія', badgeClass: 'badge-good' },
+    { id: 'world', label: '🌍 Світ', badgeClass: 'badge-info' }
+  ],
+
+  INDUSTRY_NEWS_POOL: [
+    {
+      category: 'market',
+      headline: 'Аналітики прогнозують бум преміальних екранів у {{year}} році',
+      body: 'Попит на пристрої з OLED та високою частотою оновлення швидко зростає серед покупців.',
+      impact: 'Огляд ринку'
+    },
+    {
+      category: 'market',
+      headline: 'Споживачі дедалі частіше звертають увагу на автономність гаджетів',
+      body: 'Опитування показують, що ємність батареї та оптимізація виходять на перше місце при купівлі.',
+      impact: 'Тренд покупців'
+    },
+    {
+      category: 'market',
+      headline: 'Світові постачальники чіпів знизили ціни на масові комплектуючі',
+      body: 'Це відкриває виробникам шлях до кращої маржі в бюджетному та середньому сегментах.',
+      impact: '+2 RP для R&D',
+      effect: { rp: 2 }
+    },
+    {
+      category: 'market',
+      headline: 'Популярність ігрової та мультимедійної техніки б’є рекорди',
+      body: 'Гравці активно оновлюють монітори, консолі, гарнітури та смартфони.',
+      impact: 'Ринкова аналітика'
+    },
+    {
+      category: 'market',
+      headline: 'Міжнародна техновиставка привернула мільйони глядачів онлайн',
+      body: 'Експерти відзначили ріст інтересу до екологічних коробок та кастомного дизайну пристроїв.',
+      impact: '+6 фанатів',
+      effect: { fans: 6 }
+    },
+    {
+      category: 'competitor',
+      headline: '{{comp}} отримала хвилю скарг через перегрів {{compModel}}',
+      body: 'Користувачі критикують систему охолодження нової лінійки конкурента, що послабило їхні позиції.',
+      impact: 'Конкурент ослаб',
+      effect: { compStrength: -1.2 }
+    },
+    {
+      category: 'competitor',
+      headline: '{{comp}} інвестувала мільйони в агресивну рекламу {{compModel}}',
+      body: 'Гігант ринку намагається утримати частку за рахунок масштабних білбордів та інтеграцій.',
+      impact: 'Конкуренція зросла',
+      effect: { compStrength: 1.0 }
+    },
+    {
+      category: 'competitor',
+      headline: 'Експерти назвали ціну на {{compModel}} від {{comp}} завищеною',
+      body: 'Оглядачі радять покупцям придивитися до альтернатив із кращим балансом ціни та якості.',
+      impact: 'Шанс для конкурентів'
+    },
+    {
+      category: 'company',
+      headline: 'Журналісти завітали до штаб-квартири {{company}} у країні {{hqCountry}}',
+      body: 'У репортажі відзначили темп розвитку компанії та сміливі інженерні ідеї команди.',
+      impact: '+8 фанатів',
+      effect: { fans: 8 }
+    },
+    {
+      category: 'company',
+      condition: 'hasActiveModel',
+      headline: 'Відеоогляд {{model}} від {{company}} зібрав сотні тисяч переглядів',
+      body: 'Блогери хвалять зовнішній вигляд і коробку пристрою, підігріваючи інтерес покупців.',
+      impact: '+6 хайпу моделі',
+      effect: { hype: 6 }
+    },
+    {
+      category: 'company',
+      condition: 'hasActiveModel',
+      headline: 'Покупці активно обговорюють {{model}} у техноспільнотах',
+      body: 'Обговорення фірмового стилю та характеристик створює стабільний потік нових прихильників бренду.',
+      impact: '+10 фанатів',
+      effect: { fans: 10 }
+    },
+    {
+      category: 'company',
+      condition: 'hasStore',
+      headline: 'Біля входу у «{{store}}» утворилася черга фанатів {{company}}',
+      body: 'Власний роздріб дає змогу покупцям протестувати пристрої наживо й купити їх напряму.',
+      impact: '+12 фанатів',
+      effect: { fans: 12 }
+    },
+    {
+      category: 'world',
+      condition: 'hasWorldOffice',
+      headline: 'Офіс {{company}} у країні {{officeCountry}} став локальною сенсацією',
+      body: 'Місцеві техномедіа позитивно оцінили відкриття робочих місць та присутність бренду в регіоні.',
+      impact: '+1 репутація',
+      effect: { rep: 1 }
+    },
+    {
+      category: 'world',
+      headline: 'Технологічні стартапи з регіону {{hqCountry}} набирають ваги у світі',
+      body: 'Міжнародні інвестори відзначають зростання конкурентоспроможності незалежних виробників техніки.',
+      impact: '+1 репутація',
+      effect: { rep: 1 }
+    }
   ]
 };
 
@@ -6978,8 +7264,20 @@ window.PhoneTycoon.Engine = (function () {
         { label: '2015 Т1', cash: 25000, netProfit: 0, revenue: 0, expenses: 0 }
       ],
       news: [
-        'Компанія ' + cleanCompany + ' виходить на ринок смартфонів у 2015 році!'
+        {
+          id: 'n_init',
+          year: 2015,
+          week: 1,
+          category: 'company',
+          outlet: 'БізнесВісник',
+          headline: 'Засновано нову технокомпанію ' + cleanCompany + '!',
+          body: 'Стартап із країни ' + cleanCountry + ' планує вийти на світовий ринок смартфонів та електроніки.',
+          impact: 'Старт бізнесу',
+          read: false
+        }
       ],
+      unreadNewsCount: 1,
+      lastPrWeek: -10,
       lastWeeklyNet: 0,
       lastWeeklyRevenue: 0,
       lastWeeklyExpenses: 300,
@@ -7458,7 +7756,11 @@ window.PhoneTycoon.Engine = (function () {
     if (state.week > 52) {
       state.week = 1;
       state.year += 1;
-      addNews('Настав ' + state.year + ' рік! Очікування покупців щодо технологій зросли.');
+      addNews('Настав ' + state.year + ' рік! Очікування покупців щодо технологій зросли.', {
+        category: 'market',
+        outlet: 'TechUA',
+        body: 'Новий технологічний сезон вимагає потужніших процесорів, кращих екранів та свіжих рішень.'
+      });
       emit('toast', { text: 'Вітаємо у ' + state.year + ' році! Покупці чекають на нові технології.', type: 'info' });
     }
 
@@ -7644,7 +7946,11 @@ window.PhoneTycoon.Engine = (function () {
         trendId: nextTrend.id,
         weeksLeft: randomRange(10, 14)
       };
-      addNews('Новий ринковий тренд: ' + nextTrend.name + '.');
+      addNews('Новий ринковий тренд: ' + nextTrend.name + '.', {
+        category: 'market',
+        outlet: 'GlobalTech Daily',
+        body: nextTrend.desc || 'Покупці змінюють вподобання на ринку електроніки.'
+      });
       emit('toast', { text: 'Тренд ринку змінився: ' + nextTrend.name, type: 'info' });
     }
 
@@ -7656,7 +7962,16 @@ window.PhoneTycoon.Engine = (function () {
       const gen = (state.year - 2014) + Math.floor(Math.random() * 2);
       comp.lastModel = pref + ' ' + gen;
       comp.strength = Math.max(12, Math.min(40, comp.strength + (Math.random() - 0.45) * 3));
-      addNews(comp.name + ' представила новий смартфон ' + comp.lastModel + '.');
+      addNews(comp.name + ' представила новий смартфон ' + comp.lastModel + '.', {
+        category: 'competitor',
+        outlet: 'GadgetReview',
+        body: 'Конкурент оновив модельний ряд і намагається перехопити частину покупців.'
+      });
+    }
+
+    // 7b. Periodic Dynamic Industry & Brand News
+    if (state.totalWeeks % 3 === 0) {
+      generateDynamicNews();
     }
 
     // 8. Refresh hiring candidates periodically
@@ -7690,10 +8005,125 @@ window.PhoneTycoon.Engine = (function () {
     emit('stateChange', state);
   }
 
-  function addNews(text) {
+  function addNews(headline, opts) {
     if (!state) return;
-    state.news.unshift('[' + state.year + ' Т' + state.week + '] ' + text);
-    if (state.news.length > 20) state.news.pop();
+    if (!state.news) state.news = [];
+    const options = opts || {};
+    const outlets = DATA.NEWS_OUTLETS || ['TechUA'];
+    const outlet = options.outlet || outlets[Math.floor(Math.random() * outlets.length)];
+    state.news.unshift({
+      id: 'n_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      year: state.year,
+      week: state.week,
+      category: options.category || 'company',
+      outlet: outlet,
+      headline: String(headline),
+      body: options.body || '',
+      impact: options.impact || '',
+      read: false
+    });
+    if (state.news.length > 50) state.news.pop();
+    state.unreadNewsCount = (state.unreadNewsCount || 0) + 1;
+  }
+
+  function generateDynamicNews() {
+    if (!state) return;
+    const pool = DATA.INDUSTRY_NEWS_POOL || [];
+    if (pool.length === 0) return;
+
+    const activeModels = (state.phones || []).filter(function (p) { return p.active; });
+    const hasStores = state.stores && state.stores.length > 0;
+    const hasWorldOffices = state.worldOffices && state.worldOffices.length > 0;
+
+    const eligible = pool.filter(function (tpl) {
+      if (tpl.condition === 'hasActiveModel') return activeModels.length > 0;
+      if (tpl.condition === 'hasStore') return hasStores;
+      if (tpl.condition === 'hasWorldOffice') return hasWorldOffices;
+      return true;
+    });
+    if (eligible.length === 0) return;
+
+    const tpl = eligible[Math.floor(Math.random() * eligible.length)];
+    const comp = state.competitors[Math.floor(Math.random() * state.competitors.length)];
+    const activeModel = activeModels.length > 0 ? activeModels[Math.floor(Math.random() * activeModels.length)] : null;
+    const openStoreEntry = hasStores ? state.stores[Math.floor(Math.random() * state.stores.length)] : null;
+    const openStoreDef = openStoreEntry ? findById(DATA.OFFICIAL_STORES || [], openStoreEntry.id) : null;
+    const woEntry = hasWorldOffices ? state.worldOffices[Math.floor(Math.random() * state.worldOffices.length)] : null;
+
+    function fill(str) {
+      return String(str || '')
+        .replace(/\{\{company\}\}/g, state.companyName || 'NovaPhone')
+        .replace(/\{\{hqCountry\}\}/g, state.hqCountry || 'Україна')
+        .replace(/\{\{comp\}\}/g, comp ? comp.name : 'Pear')
+        .replace(/\{\{compModel\}\}/g, comp ? comp.lastModel : 'Flagship')
+        .replace(/\{\{model\}\}/g, activeModel ? activeModel.config.modelName : 'Smart X')
+        .replace(/\{\{store\}\}/g, openStoreDef ? openStoreDef.name : 'Фірмовий магазин')
+        .replace(/\{\{officeCountry\}\}/g, woEntry ? woEntry.country : (state.hqCountry || 'Україна'))
+        .replace(/\{\{year\}\}/g, String(state.year));
+    }
+
+    if (tpl.effect) {
+      if (tpl.effect.rp) state.rp += tpl.effect.rp;
+      if (tpl.effect.fans) state.fans += tpl.effect.fans;
+      if (tpl.effect.rep) state.reputation = Math.max(0, Math.min(100, state.reputation + tpl.effect.rep));
+      if (tpl.effect.hype && activeModel) activeModel.hype += tpl.effect.hype;
+      if (tpl.effect.compStrength && comp) {
+        comp.strength = Math.max(10, Math.min(42, comp.strength + tpl.effect.compStrength));
+      }
+    }
+
+    addNews(fill(tpl.headline), {
+      category: tpl.category || 'market',
+      body: fill(tpl.body),
+      impact: tpl.impact || ''
+    });
+  }
+
+  function markAllNewsRead() {
+    if (!state) return;
+    if (state.news) {
+      for (let i = 0; i < state.news.length; i++) {
+        if (typeof state.news[i] === 'object' && state.news[i]) {
+          state.news[i].read = true;
+        }
+      }
+    }
+    state.unreadNewsCount = 0;
+    saveGame(true);
+    emit('stateChange', state);
+  }
+
+  function publishPressRelease(customHeadline) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    const lastPr = typeof state.lastPrWeek === 'number' ? state.lastPrWeek : -10;
+    const weeksSince = state.totalWeeks - lastPr;
+    if (weeksSince < 6) {
+      return { ok: false, error: 'Наступний прес-реліз доступний через ' + (6 - weeksSince) + ' тиж.' };
+    }
+    if (state.cash < 1500) {
+      return { ok: false, error: 'Потрібно $1,500 для публікації прес-релізу.' };
+    }
+
+    state.cash -= 1500;
+    state.lastPrWeek = state.totalWeeks;
+    state.fans += 15;
+    state.reputation = Math.min(100, state.reputation + 1);
+    for (let i = 0; i < state.phones.length; i++) {
+      if (state.phones[i].active) state.phones[i].hype += 12;
+    }
+
+    const cleanHeadline = String(customHeadline == null ? '' : customHeadline).trim().slice(0, 90) ||
+      (state.companyName + ' анонсує нові амбітні продукти на ' + state.year + ' рік!');
+    addNews(cleanHeadline, {
+      category: 'company',
+      outlet: 'Прес-центр ' + state.companyName,
+      body: 'Офіційна заява компанії (' + (state.hqCountry || 'Україна') + ') підвищила інтерес покупців та медіа.',
+      impact: '+15 фанатів • +12 хайпу • +1 реп.'
+    });
+    saveGame(true);
+    emit('toast', { text: 'Опубліковано прес-реліз! +15 фанатів і +12 хайпу.', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
   }
 
   function startLoop() {
@@ -7795,6 +8225,30 @@ window.PhoneTycoon.Engine = (function () {
       }
       if (!state.worldOffices) {
         state.worldOffices = [];
+      }
+      if (!state.news) {
+        state.news = [];
+      } else {
+        state.news = state.news.map(function (item, idx) {
+          if (item && typeof item === 'object' && item.headline) return item;
+          return {
+            id: 'n_leg_' + idx,
+            year: state.year || 2015,
+            week: state.week || 1,
+            category: 'company',
+            outlet: 'Преса',
+            headline: String(item || ''),
+            body: '',
+            impact: '',
+            read: true
+          };
+        });
+      }
+      if (typeof state.unreadNewsCount !== 'number') {
+        state.unreadNewsCount = 0;
+      }
+      if (typeof state.lastPrWeek !== 'number') {
+        state.lastPrWeek = -10;
       }
       state.paused = false;
       accumMs = 0;
@@ -7977,7 +8431,12 @@ window.PhoneTycoon.Engine = (function () {
     state.reputation = Math.max(5, Math.min(100, state.reputation + repDelta));
     state.fans += Math.round(evalRes.score * 12 + marketing.hype * 0.8);
 
-    addNews('Вийшов ' + proj.config.modelName + ' (оцінка ' + evalRes.score.toFixed(1) + '/10)!');
+    addNews('Вийшов ' + proj.config.modelName + ' (оцінка ' + evalRes.score.toFixed(1) + '/10)!', {
+      category: 'release',
+      outlet: 'GadgetReview',
+      body: 'Модель надійшла у продаж за ціною $' + proj.config.retailPrice + '.',
+      impact: 'Оцінка ' + evalRes.score.toFixed(1) + '/10'
+    });
 
     state.activeProject = null;
     state.pendingRelease = null;
@@ -8018,7 +8477,11 @@ window.PhoneTycoon.Engine = (function () {
     state.rp -= dt.rpCost;
     state.cash -= dt.unlockCash;
     state.unlockedDeviceTypes.push(typeId);
-    addNews(state.companyName + ' виходить у нову категорію техніки: ' + dt.name + '!');
+    addNews(state.companyName + ' виходить у нову категорію техніки: ' + dt.name + '!', {
+      category: 'company',
+      outlet: 'TechUA',
+      body: dt.desc
+    });
     saveGame(true);
     emit('toast', { text: 'Відкрито новий напрямок: ' + dt.icon + ' ' + dt.name, type: 'success' });
     emit('stateChange', state);
@@ -8295,7 +8758,11 @@ window.PhoneTycoon.Engine = (function () {
       openedWeek: state.week
     });
     state.reputation = Math.min(100, state.reputation + storeDef.repBonus);
-    addNews(state.companyName + ' відкрила офіційний магазин: ' + storeDef.name + '!');
+    addNews(state.companyName + ' відкрила офіційний магазин: ' + storeDef.name + '!', {
+      category: 'company',
+      outlet: 'БізнесВісник',
+      impact: '+' + storeDef.salesBoostPct + '% продажів'
+    });
     saveGame(true);
     emit('toast', { text: 'Відкрито: ' + storeDef.icon + ' ' + storeDef.name, type: 'success' });
     emit('stateChange', state);
@@ -8387,7 +8854,11 @@ window.PhoneTycoon.Engine = (function () {
       openedWeek: state.week
     });
     state.reputation = Math.min(100, state.reputation + (def.repBonus || 2));
-    addNews(state.companyName + ' відкрила офіс (' + def.name + ') у країні: ' + clean + '!');
+    addNews(state.companyName + ' відкрила офіс (' + def.name + ') у країні: ' + clean + '!', {
+      category: 'world',
+      outlet: 'GlobalTech Daily',
+      impact: '+' + def.extraStaff + ' місць персоналу'
+    });
     saveGame(true);
     emit('toast', { text: def.icon + ' Відкрито офіс у країні: ' + clean, type: 'success' });
     emit('stateChange', state);
@@ -8564,7 +9035,9 @@ window.PhoneTycoon.Engine = (function () {
     closeStore: closeStore,
     takeLoan: takeLoan,
     repayLoan: repayLoan,
-    resolveEvent: resolveEvent
+    resolveEvent: resolveEvent,
+    markAllNewsRead: markAllNewsRead,
+    publishPressRelease: publishPressRelease
   };
 })();
 
@@ -8599,6 +9072,22 @@ window.PhoneTycoon.UI = (function () {
   let woTypeId = 'branch';
   let woSelectedPoint = { x: 0.565, y: 0.295 };
   let woRenamingId = null;
+  let activeNewsFilter = 'all';
+
+  function normalizeNewsItem(item, s) {
+    if (item && typeof item === 'object' && item.headline) return item;
+    return {
+      id: 'n_str',
+      year: (s && s.year) || 2015,
+      week: (s && s.week) || 1,
+      category: 'company',
+      outlet: 'Преса',
+      headline: String(item || ''),
+      body: '',
+      impact: '',
+      read: true
+    };
+  }
 
   function updateOfflineStatusUI() {
     const isOnline = navigator.onLine !== false;
@@ -9028,6 +9517,29 @@ window.PhoneTycoon.UI = (function () {
     $('stat-dev-rp').textContent = '+' + wStats.rpPerWeek + ' RP • ' + wStats.devSpeed + 'x';
     $('stat-year-tech').textContent = wStats.expectedTech + ' / 100';
     $('stat-total-sold').textContent = wStats.totalPhonesSold.toLocaleString('en-US') + ' шт.';
+
+    // Live News Ticker Bar
+    const tickerEl = $('news-ticker-text');
+    const unreadBadge = $('news-unread-badge');
+    if (tickerEl) {
+      const latest = s.news && s.news.length > 0 ? normalizeNewsItem(s.news[0], s) : null;
+      if (latest) {
+        const catMeta = (DATA.NEWS_CATEGORIES || []).find(function (c) { return c.id === latest.category; });
+        const prefix = catMeta && catMeta.id !== 'all' ? catMeta.label + ' • ' : '';
+        tickerEl.textContent = '[' + latest.year + ' Т' + latest.week + '] ' + prefix + latest.headline;
+      } else {
+        tickerEl.textContent = 'Свіжих новин поки немає';
+      }
+    }
+    if (unreadBadge) {
+      const cnt = s.unreadNewsCount || 0;
+      if (cnt > 0) {
+        unreadBadge.textContent = String(cnt);
+        unreadBadge.classList.remove('hidden');
+      } else {
+        unreadBadge.classList.add('hidden');
+      }
+    }
   }
 
   function renderActiveSales() {
@@ -9630,16 +10142,27 @@ window.PhoneTycoon.UI = (function () {
     container.appendChild(compBox);
 
     // News feed
-    const newsTitle = document.createElement('h4');
-    newsTitle.textContent = 'Новини індустрії';
-    container.appendChild(newsTitle);
+    const newsHead = document.createElement('div');
+    newsHead.className = 'section-head';
+    newsHead.innerHTML = '<h4>Новини індустрії</h4>';
+    const openNewsBtn = document.createElement('button');
+    openNewsBtn.type = 'button';
+    openNewsBtn.className = 'btn btn-secondary btn-sm';
+    openNewsBtn.textContent = 'Усі новини →';
+    openNewsBtn.onclick = function () {
+      Audio.play('click');
+      openNewsModal();
+    };
+    newsHead.appendChild(openNewsBtn);
+    container.appendChild(newsHead);
 
     const newsList = document.createElement('div');
     newsList.className = 'news-list';
     for (let i = 0; i < Math.min(8, s.news.length); i++) {
+      const item = normalizeNewsItem(s.news[i], s);
       const n = document.createElement('div');
       n.className = 'news-item';
-      n.textContent = s.news[i];
+      n.textContent = '[' + item.year + ' Т' + item.week + '] ' + item.headline;
       newsList.appendChild(n);
     }
     container.appendChild(newsList);
@@ -10857,6 +11380,37 @@ window.PhoneTycoon.UI = (function () {
         openWorldOfficesModal();
       });
     }
+    if ($('news-ticker-bar')) {
+      $('news-ticker-bar').addEventListener('click', function () {
+        Audio.play('click');
+        openNewsModal();
+      });
+      $('news-ticker-bar').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          Audio.play('click');
+          openNewsModal();
+        }
+      });
+    }
+    if ($('btn-close-news')) {
+      $('btn-close-news').addEventListener('click', function () {
+        closeModal('modal-news');
+      });
+    }
+    if ($('btn-publish-pr')) {
+      $('btn-publish-pr').addEventListener('click', function () {
+        const headline = $('news-pr-input') ? $('news-pr-input').value : '';
+        const res = Engine.publishPressRelease(headline);
+        if (res.ok) {
+          Audio.play('unlock');
+          if ($('news-pr-input')) $('news-pr-input').value = '';
+          Engine.markAllNewsRead();
+        } else {
+          Audio.play('error');
+          showToast(res.error, 'error');
+        }
+      });
+    }
     if ($('btn-close-world-offices')) {
       $('btn-close-world-offices').addEventListener('click', function () {
         closeModal('modal-world-offices');
@@ -11410,6 +11964,84 @@ window.PhoneTycoon.UI = (function () {
     requestAnimationFrame(redrawWorldMap);
   }
 
+  function openNewsModal() {
+    const s = Engine.getState();
+    if (!s) return;
+    openModal('modal-news');
+    Engine.markAllNewsRead();
+    renderNewsModal();
+  }
+
+  function renderNewsModal() {
+    const s = Engine.getState();
+    if (!s || !$('modal-news')) return;
+
+    // PR cooldown & button state
+    const lastPr = typeof s.lastPrWeek === 'number' ? s.lastPrWeek : -10;
+    const waitWeeks = Math.max(0, 6 - (s.totalWeeks - lastPr));
+    const prBtn = $('btn-publish-pr');
+    const prHint = $('news-pr-hint');
+    if (prBtn) {
+      prBtn.disabled = waitWeeks > 0 || s.cash < 1500;
+    }
+    if (prHint) {
+      if (waitWeeks > 0) {
+        prHint.textContent = 'Наступний прес-реліз можна випустити через ' + waitWeeks + ' тиж.';
+      } else if (s.cash < 1500) {
+        prHint.textContent = 'Потрібно $1,500 для публікації прес-релізу.';
+      } else {
+        prHint.textContent = 'Прес-реліз дає +15 фанатів, +12 хайпу активним моделям і +1 репутацію.';
+      }
+    }
+
+    // Category filter pills
+    const filterRow = $('news-filter-row');
+    const categories = DATA.NEWS_CATEGORIES || [{ id: 'all', label: 'Усі', badgeClass: 'badge-info' }];
+    if (filterRow) {
+      filterRow.innerHTML = '';
+      categories.forEach(function (cat) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip-btn' + (activeNewsFilter === cat.id ? ' active' : '');
+        chip.textContent = cat.label;
+        chip.onclick = function () {
+          Audio.play('click');
+          activeNewsFilter = cat.id;
+          renderNewsModal();
+        };
+        filterRow.appendChild(chip);
+      });
+    }
+
+    // Feed items
+    const feedEl = $('news-feed-list');
+    if (!feedEl) return;
+    feedEl.innerHTML = '';
+    const items = (s.news || []).map(function (it) { return normalizeNewsItem(it, s); }).filter(function (it) {
+      return activeNewsFilter === 'all' || it.category === activeNewsFilter;
+    });
+
+    if (items.length === 0) {
+      feedEl.innerHTML = '<div class="muted-text">У цій категорії поки що немає новин.</div>';
+      return;
+    }
+
+    items.forEach(function (item) {
+      const catMeta = categories.find(function (c) { return c.id === item.category; }) || { label: '📰 Новина', badgeClass: 'badge-info' };
+      const card = document.createElement('article');
+      card.className = 'news-article-card' + (!item.read ? ' unread' : '');
+      card.innerHTML =
+        '<div class="news-article-meta">' +
+          '<span><strong>' + item.outlet + '</strong> • ' + item.year + ' рік, Тиж. ' + item.week + '</span>' +
+          '<span class="badge ' + catMeta.badgeClass + '">' + catMeta.label + '</span>' +
+        '</div>' +
+        '<div class="news-article-title">' + item.headline + '</div>' +
+        (item.body ? '<div class="news-article-body">' + item.body + '</div>' : '') +
+        (item.impact ? '<span class="news-impact-pill">' + item.impact + '</span>' : '');
+      feedEl.appendChild(card);
+    });
+  }
+
   function bindEngineEvents() {
     Engine.on('stateChange', function () {
       renderHUD();
@@ -11417,6 +12049,9 @@ window.PhoneTycoon.UI = (function () {
       renderTabContent();
       if ($('modal-world-offices') && !$('modal-world-offices').classList.contains('hidden')) {
         renderWorldOfficesModal();
+      }
+      if ($('modal-news') && !$('modal-news').classList.contains('hidden')) {
+        renderNewsModal();
       }
     });
     Engine.on('projectReady', function (payload) {

@@ -72,6 +72,14 @@
       </div>
     </header>
 
+    <!-- Live Industry News Ticker -->
+    <div id="news-ticker-bar" class="news-ticker-bar card" role="button" tabindex="0" title="Натисніть, щоб відкрити стрічку новин">
+      <span class="news-live-pill">📰 НОВИНИ</span>
+      <span id="news-ticker-text" class="news-ticker-text">Очікування свіжих новин індустрії...</span>
+      <span id="news-unread-badge" class="news-unread-badge hidden">0</span>
+      <button type="button" id="btn-open-news" class="btn btn-secondary btn-sm">Усі новини</button>
+    </div>
+
     <!-- Main Workspace -->
     <main class="workspace">
       <!-- Left Column: Office Canvas + Active Sales -->
@@ -803,6 +811,30 @@
 
         <div id="wo-summary" class="card-subtle"></div>
         <div id="wo-offices-list" class="list-stack"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- News Center Modal -->
+  <div id="modal-news" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2>📰 Новини індустрії та преса</h2>
+          <p class="muted-text">Головні події світу технологій, релізи, конкуренти та власні прес-релізи</p>
+        </div>
+        <button id="btn-close-news" class="close-btn" aria-label="Закрити">✕</button>
+      </div>
+      <div class="modal-body news-modal-body">
+        <div class="news-pr-box card-subtle">
+          <div class="news-pr-row">
+            <input type="text" id="news-pr-input" maxlength="90" placeholder="Впишіть заголовок свого прес-релізу (або залиште порожнім)...">
+            <button type="button" id="btn-publish-pr" class="btn btn-primary btn-sm">📢 Прес-реліз ($1,500)</button>
+          </div>
+          <span id="news-pr-hint" class="hint-text">Прес-реліз дає +15 фанатів, +12 хайпу моделям і +1 репутацію</span>
+        </div>
+        <div id="news-filter-row" class="chip-row"></div>
+        <div id="news-feed-list" class="news-feed-list"></div>
       </div>
     </div>
   </div>

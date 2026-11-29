@@ -27,6 +27,22 @@ window.PhoneTycoon.UI = (function () {
   let woTypeId = 'branch';
   let woSelectedPoint = { x: 0.565, y: 0.295 };
   let woRenamingId = null;
+  let activeNewsFilter = 'all';
+
+  function normalizeNewsItem(item, s) {
+    if (item && typeof item === 'object' && item.headline) return item;
+    return {
+      id: 'n_str',
+      year: (s && s.year) || 2015,
+      week: (s && s.week) || 1,
+      category: 'company',
+      outlet: 'Преса',
+      headline: String(item || ''),
+      body: '',
+      impact: '',
+      read: true
+    };
+  }
 
   function updateOfflineStatusUI() {
     const isOnline = navigator.onLine !== false;
@@ -456,6 +472,29 @@ window.PhoneTycoon.UI = (function () {
     $('stat-dev-rp').textContent = '+' + wStats.rpPerWeek + ' RP • ' + wStats.devSpeed + 'x';
     $('stat-year-tech').textContent = wStats.expectedTech + ' / 100';
     $('stat-total-sold').textContent = wStats.totalPhonesSold.toLocaleString('en-US') + ' шт.';
+
+    // Live News Ticker Bar
+    const tickerEl = $('news-ticker-text');
+    const unreadBadge = $('news-unread-badge');
+    if (tickerEl) {
+      const latest = s.news && s.news.length > 0 ? normalizeNewsItem(s.news[0], s) : null;
+      if (latest) {
+        const catMeta = (DATA.NEWS_CATEGORIES || []).find(function (c) { return c.id === latest.category; });
+        const prefix = catMeta && catMeta.id !== 'all' ? catMeta.label + ' • ' : '';
+        tickerEl.textContent = '[' + latest.year + ' Т' + latest.week + '] ' + prefix + latest.headline;
+      } else {
+        tickerEl.textContent = 'Свіжих новин поки немає';
+      }
+    }
+    if (unreadBadge) {
+      const cnt = s.unreadNewsCount || 0;
+      if (cnt > 0) {
+        unreadBadge.textContent = String(cnt);
+        unreadBadge.classList.remove('hidden');
+      } else {
+        unreadBadge.classList.add('hidden');
+      }
+    }
   }
 
   function renderActiveSales() {
@@ -1058,16 +1097,27 @@ window.PhoneTycoon.UI = (function () {
     container.appendChild(compBox);
 
     // News feed
-    const newsTitle = document.createElement('h4');
-    newsTitle.textContent = 'Новини індустрії';
-    container.appendChild(newsTitle);
+    const newsHead = document.createElement('div');
+    newsHead.className = 'section-head';
+    newsHead.innerHTML = '<h4>Новини індустрії</h4>';
+    const openNewsBtn = document.createElement('button');
+    openNewsBtn.type = 'button';
+    openNewsBtn.className = 'btn btn-secondary btn-sm';
+    openNewsBtn.textContent = 'Усі новини →';
+    openNewsBtn.onclick = function () {
+      Audio.play('click');
+      openNewsModal();
+    };
+    newsHead.appendChild(openNewsBtn);
+    container.appendChild(newsHead);
 
     const newsList = document.createElement('div');
     newsList.className = 'news-list';
     for (let i = 0; i < Math.min(8, s.news.length); i++) {
+      const item = normalizeNewsItem(s.news[i], s);
       const n = document.createElement('div');
       n.className = 'news-item';
-      n.textContent = s.news[i];
+      n.textContent = '[' + item.year + ' Т' + item.week + '] ' + item.headline;
       newsList.appendChild(n);
     }
     container.appendChild(newsList);
@@ -2285,6 +2335,37 @@ window.PhoneTycoon.UI = (function () {
         openWorldOfficesModal();
       });
     }
+    if ($('news-ticker-bar')) {
+      $('news-ticker-bar').addEventListener('click', function () {
+        Audio.play('click');
+        openNewsModal();
+      });
+      $('news-ticker-bar').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') {
+          Audio.play('click');
+          openNewsModal();
+        }
+      });
+    }
+    if ($('btn-close-news')) {
+      $('btn-close-news').addEventListener('click', function () {
+        closeModal('modal-news');
+      });
+    }
+    if ($('btn-publish-pr')) {
+      $('btn-publish-pr').addEventListener('click', function () {
+        const headline = $('news-pr-input') ? $('news-pr-input').value : '';
+        const res = Engine.publishPressRelease(headline);
+        if (res.ok) {
+          Audio.play('unlock');
+          if ($('news-pr-input')) $('news-pr-input').value = '';
+          Engine.markAllNewsRead();
+        } else {
+          Audio.play('error');
+          showToast(res.error, 'error');
+        }
+      });
+    }
     if ($('btn-close-world-offices')) {
       $('btn-close-world-offices').addEventListener('click', function () {
         closeModal('modal-world-offices');
@@ -2838,6 +2919,84 @@ window.PhoneTycoon.UI = (function () {
     requestAnimationFrame(redrawWorldMap);
   }
 
+  function openNewsModal() {
+    const s = Engine.getState();
+    if (!s) return;
+    openModal('modal-news');
+    Engine.markAllNewsRead();
+    renderNewsModal();
+  }
+
+  function renderNewsModal() {
+    const s = Engine.getState();
+    if (!s || !$('modal-news')) return;
+
+    // PR cooldown & button state
+    const lastPr = typeof s.lastPrWeek === 'number' ? s.lastPrWeek : -10;
+    const waitWeeks = Math.max(0, 6 - (s.totalWeeks - lastPr));
+    const prBtn = $('btn-publish-pr');
+    const prHint = $('news-pr-hint');
+    if (prBtn) {
+      prBtn.disabled = waitWeeks > 0 || s.cash < 1500;
+    }
+    if (prHint) {
+      if (waitWeeks > 0) {
+        prHint.textContent = 'Наступний прес-реліз можна випустити через ' + waitWeeks + ' тиж.';
+      } else if (s.cash < 1500) {
+        prHint.textContent = 'Потрібно $1,500 для публікації прес-релізу.';
+      } else {
+        prHint.textContent = 'Прес-реліз дає +15 фанатів, +12 хайпу активним моделям і +1 репутацію.';
+      }
+    }
+
+    // Category filter pills
+    const filterRow = $('news-filter-row');
+    const categories = DATA.NEWS_CATEGORIES || [{ id: 'all', label: 'Усі', badgeClass: 'badge-info' }];
+    if (filterRow) {
+      filterRow.innerHTML = '';
+      categories.forEach(function (cat) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip-btn' + (activeNewsFilter === cat.id ? ' active' : '');
+        chip.textContent = cat.label;
+        chip.onclick = function () {
+          Audio.play('click');
+          activeNewsFilter = cat.id;
+          renderNewsModal();
+        };
+        filterRow.appendChild(chip);
+      });
+    }
+
+    // Feed items
+    const feedEl = $('news-feed-list');
+    if (!feedEl) return;
+    feedEl.innerHTML = '';
+    const items = (s.news || []).map(function (it) { return normalizeNewsItem(it, s); }).filter(function (it) {
+      return activeNewsFilter === 'all' || it.category === activeNewsFilter;
+    });
+
+    if (items.length === 0) {
+      feedEl.innerHTML = '<div class="muted-text">У цій категорії поки що немає новин.</div>';
+      return;
+    }
+
+    items.forEach(function (item) {
+      const catMeta = categories.find(function (c) { return c.id === item.category; }) || { label: '📰 Новина', badgeClass: 'badge-info' };
+      const card = document.createElement('article');
+      card.className = 'news-article-card' + (!item.read ? ' unread' : '');
+      card.innerHTML =
+        '<div class="news-article-meta">' +
+          '<span><strong>' + item.outlet + '</strong> • ' + item.year + ' рік, Тиж. ' + item.week + '</span>' +
+          '<span class="badge ' + catMeta.badgeClass + '">' + catMeta.label + '</span>' +
+        '</div>' +
+        '<div class="news-article-title">' + item.headline + '</div>' +
+        (item.body ? '<div class="news-article-body">' + item.body + '</div>' : '') +
+        (item.impact ? '<span class="news-impact-pill">' + item.impact + '</span>' : '');
+      feedEl.appendChild(card);
+    });
+  }
+
   function bindEngineEvents() {
     Engine.on('stateChange', function () {
       renderHUD();
@@ -2845,6 +3004,9 @@ window.PhoneTycoon.UI = (function () {
       renderTabContent();
       if ($('modal-world-offices') && !$('modal-world-offices').classList.contains('hidden')) {
         renderWorldOfficesModal();
+      }
+      if ($('modal-news') && !$('modal-news').classList.contains('hidden')) {
+        renderNewsModal();
       }
     });
     Engine.on('projectReady', function (payload) {
