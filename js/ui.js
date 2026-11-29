@@ -9,6 +9,7 @@ window.PhoneTycoon.UI = (function () {
   const ChartRenderer = window.PhoneTycoon.ChartRenderer;
   const LogoRenderer = window.PhoneTycoon.LogoRenderer;
   const BoxRenderer = window.PhoneTycoon.BoxRenderer;
+  const StoreRenderer = window.PhoneTycoon.StoreRenderer;
 
   let activeTab = 'models';
   let activeRndSubtab = 'components';
@@ -439,6 +440,7 @@ window.PhoneTycoon.UI = (function () {
     $('stat-weekly-exp').textContent = fmtMoney(wStats.expenses.total);
     const expParts = ['Оренда ' + fmtMoney(wStats.expenses.rent)];
     if (wStats.expenses.salaries > 0) expParts.push('ЗП ' + fmtMoney(wStats.expenses.salaries));
+    if (wStats.expenses.stores > 0) expParts.push('Маг. ' + fmtMoney(wStats.expenses.stores));
     if (wStats.expenses.interest > 0) expParts.push('% ' + fmtMoney(wStats.expenses.interest));
     $('stat-exp-detail').textContent = expParts.join(' • ');
     $('stat-dev-rp').textContent = '+' + wStats.rpPerWeek + ' RP • ' + wStats.devSpeed + 'x';
@@ -480,7 +482,8 @@ window.PhoneTycoon.UI = (function () {
       card.appendChild(canvas);
 
       const scoreCls = phone.rating >= 7.5 ? 'score-high' : phone.rating >= 5.5 ? 'score-mid' : 'score-low';
-      const unitMargin = phone.retailPrice - phone.unitCost;
+      const storeStats = Engine.getStoresSummary ? Engine.getStoresSummary() : null;
+      const unitMargin = phone.retailPrice - phone.unitCost + (storeStats ? storeStats.marginBonus : 0);
       const weeklyRev = phone.lastWeekUnits * phone.retailPrice;
       const dt = Engine.getDeviceType(phone.config.deviceType);
       const body = document.createElement('div');
@@ -523,6 +526,8 @@ window.PhoneTycoon.UI = (function () {
       renderModelsTab(container, s);
     } else if (activeTab === 'rnd') {
       renderRndTab(container, s);
+    } else if (activeTab === 'stores') {
+      renderStoresTab(container, s);
     } else if (activeTab === 'team') {
       renderTeamTab(container, s);
     } else if (activeTab === 'market') {
@@ -760,6 +765,141 @@ window.PhoneTycoon.UI = (function () {
     }
 
     container.appendChild(list);
+  }
+
+  function renderStoresTab(container, s) {
+    container.innerHTML = '';
+
+    // Storefront 2D showcase
+    const previewCard = document.createElement('div');
+    previewCard.className = 'chart-box storefront-card';
+    const canvas = document.createElement('canvas');
+    canvas.id = 'storefrontCanvas';
+    canvas.className = 'storefront-canvas';
+    previewCard.appendChild(canvas);
+    container.appendChild(previewCard);
+
+    const storeList = DATA.OFFICIAL_STORES || [];
+    const opened = s.stores || [];
+    const summary = Engine.getStoresSummary();
+
+    const summaryBox = document.createElement('div');
+    summaryBox.className = 'card-subtle';
+    summaryBox.innerHTML =
+      '<div class="summary-row"><span>Відкрито магазинів:</span><strong>' + summary.count + ' / ' + storeList.length + '</strong></div>' +
+      '<div class="summary-row"><span>Бонус до продажів:</span><strong>+' + summary.salesBoostPct + '%</strong></div>' +
+      '<div class="summary-row"><span>Пряма маржа (без посередників):</span><strong>+' + fmtMoney(summary.marginBonus) + '/шт</strong></div>' +
+      '<div class="summary-row"><span>Нові фанати щотижня:</span><strong>+' + summary.weeklyFans + '/тиж</strong></div>' +
+      '<div class="summary-row"><span>Утримання мережі:</span><strong>' + fmtMoney(summary.weeklyUpkeep) + '/тиж</strong></div>';
+    container.appendChild(summaryBox);
+
+    const list = document.createElement('div');
+    list.className = 'list-stack';
+
+    storeList.forEach(function (def) {
+      const entry = opened.find(function (st) { return st.id === def.id; });
+      const isOpen = !!entry;
+      const level = isOpen ? Math.max(1, Math.min(3, entry.level || 1)) : 1;
+      const bonusScale = level >= 3 ? 1.95 : level === 2 ? 1.45 : 1;
+      const upkeepScale = level >= 3 ? 1.75 : level === 2 ? 1.35 : 1;
+
+      const curSales = Math.round(def.salesBoostPct * bonusScale);
+      const curMargin = Math.round(def.marginBonus * bonusScale);
+      const curFans = Math.round(def.weeklyFans * bonusScale);
+      const curUpkeep = Math.round(def.weeklyUpkeep * upkeepScale);
+
+      const card = document.createElement('div');
+      card.className = 'item-card' + (isOpen ? ' unlocked' : '');
+
+      let badgeHtml = '';
+      if (isOpen) {
+        badgeHtml = '<span class="badge badge-good">Рівень ' + level + '/3</span>';
+      } else if (s.reputation < def.minRep) {
+        badgeHtml = '<span class="badge badge-warn">Потрібна реп. ' + def.minRep + '</span>';
+      } else {
+        badgeHtml = '<span class="badge badge-good">Доступно</span>';
+      }
+
+      card.innerHTML =
+        '<div class="item-head">' +
+          '<div>' +
+            '<h4>' + def.icon + ' ' + def.name + '</h4>' +
+            '<span class="muted-text">' + def.desc + '</span>' +
+          '</div>' +
+          badgeHtml +
+        '</div>' +
+        '<div class="item-meta">' +
+          '<span>Продажі: <strong>+' + curSales + '%</strong></span>' +
+          '<span>Маржа: <strong>+' + fmtMoney(curMargin) + '/шт</strong></span>' +
+          '<span>Фанати: <strong>+' + curFans + '/тиж</strong></span>' +
+          '<span>Оренда: <strong>' + fmtMoney(curUpkeep) + '/тиж</strong></span>' +
+          (!isOpen ? '<span>Репутація: <strong>+' + def.repBonus + '</strong></span>' : '') +
+        '</div>';
+
+      const actRow = document.createElement('div');
+      actRow.className = 'item-actions';
+
+      if (!isOpen) {
+        const openBtn = document.createElement('button');
+        openBtn.className = 'btn btn-primary btn-sm';
+        openBtn.disabled = s.reputation < def.minRep || s.cash < def.openCost;
+        openBtn.textContent = 'Відкрити (' + fmtMoney(def.openCost) + ')';
+        openBtn.onclick = function () {
+          const res = Engine.openStore(def.id);
+          if (res.ok) Audio.play('unlock');
+          else {
+            Audio.play('error');
+            showToast(res.error, 'error');
+          }
+        };
+        actRow.appendChild(openBtn);
+      } else {
+        if (level < 3) {
+          const upCost = Engine.getStoreUpgradeCost(def, level);
+          const upBtn = document.createElement('button');
+          upBtn.className = 'btn btn-primary btn-sm';
+          upBtn.disabled = !upCost || s.cash < upCost;
+          upBtn.textContent = 'Покращити до рів. ' + (level + 1) + ' (' + fmtMoney(upCost) + ')';
+          upBtn.onclick = function () {
+            const res = Engine.upgradeStore(def.id);
+            if (res.ok) Audio.play('unlock');
+            else {
+              Audio.play('error');
+              showToast(res.error, 'error');
+            }
+          };
+          actRow.appendChild(upBtn);
+        } else {
+          const maxSpan = document.createElement('span');
+          maxSpan.className = 'badge badge-good';
+          maxSpan.textContent = 'Макс. рівень';
+          actRow.appendChild(maxSpan);
+        }
+
+        const refund = Math.round(def.openCost * 0.3);
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'btn btn-danger-outline btn-sm';
+        closeBtn.textContent = 'Закрити (+' + fmtMoney(refund) + ')';
+        closeBtn.onclick = function () {
+          Audio.play('click');
+          Engine.closeStore(def.id);
+        };
+        actRow.appendChild(closeBtn);
+      }
+
+      card.appendChild(actRow);
+      list.appendChild(card);
+    });
+
+    container.appendChild(list);
+
+    const drawFn = function () {
+      if (StoreRenderer && canvas) {
+        StoreRenderer.drawStorefront(canvas, s);
+      }
+    };
+    drawFn();
+    requestAnimationFrame(drawFn);
   }
 
   function renderTeamTab(container, s) {

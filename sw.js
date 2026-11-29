@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smartphone-business-v6';
+const CACHE_NAME = 'smartphone-business-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,7 @@ const ASSETS = [
   './js/canvas-box.js',
   './js/canvas-phone.js',
   './js/canvas-office.js',
+  './js/canvas-store.js',
   './js/canvas-chart.js',
   './js/engine.js',
   './js/ui.js'

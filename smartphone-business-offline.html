@@ -610,7 +610,7 @@ button {
 
 .tabs-nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border-bottom: 1px solid var(--border);
   background: var(--surface-subtle);
 }
@@ -618,7 +618,8 @@ button {
 .tab-btn {
   border: none;
   background: transparent;
-  padding: 12px 8px;
+  padding: 11px 4px;
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--text-muted);
   cursor: pointer;
@@ -725,6 +726,19 @@ button {
   border-radius: 10px;
   padding: 10px 12px;
   background: var(--surface);
+}
+
+.storefront-card {
+  padding: 8px;
+}
+
+.storefront-canvas {
+  width: 100%;
+  height: 145px;
+  display: block;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
 }
 
 .chart-box h4 {
@@ -2083,6 +2097,7 @@ input[type="color"] {
         <nav class="tabs-nav" role="tablist">
           <button class="tab-btn active" data-tab="models" role="tab">Моделі</button>
           <button class="tab-btn" data-tab="rnd" role="tab">R&amp;D</button>
+          <button class="tab-btn" data-tab="stores" role="tab">Магазини</button>
           <button class="tab-btn" data-tab="team" role="tab">Команда</button>
           <button class="tab-btn" data-tab="market" role="tab">Ринок</button>
         </nav>
@@ -3600,6 +3615,107 @@ window.PhoneTycoon.DATA = {
     { id: 'earbuds', name: 'Навушники', unitCost: 9, ratingBonus: 0.25, hypeBonus: 9, fanBonus: 8, defaultIncluded: false },
     { id: 'stickers', name: 'Фірмові стікери', unitCost: 1, ratingBonus: 0.05, hypeBonus: 2, fanBonus: 5, defaultIncluded: false },
     { id: 'vip_card', name: 'VIP-картка власника', unitCost: 4, ratingBonus: 0.1, hypeBonus: 6, fanBonus: 7, defaultIncluded: false }
+  ],
+
+  OFFICIAL_STORES: [
+    {
+      id: 'online_store',
+      name: 'Офіційний інтернет-магазин',
+      icon: '🌐',
+      style: 'online',
+      minRep: 0,
+      openCost: 5000,
+      weeklyUpkeep: 250,
+      salesBoostPct: 10,
+      marginBonus: 4,
+      weeklyFans: 8,
+      repBonus: 2,
+      desc: 'Прямі продажі без посередників по всій країні.'
+    },
+    {
+      id: 'kyiv_boutique',
+      name: 'Фірмовий салон у Києві',
+      icon: '🇺🇦',
+      style: 'boutique',
+      minRep: 15,
+      openCost: 14000,
+      weeklyUpkeep: 750,
+      salesBoostPct: 16,
+      marginBonus: 6,
+      weeklyFans: 16,
+      repBonus: 4,
+      desc: 'Затишний шоурум у центрі столиці з тестовими стендами.'
+    },
+    {
+      id: 'warsaw_store',
+      name: 'Магазин у Варшаві (ЄС)',
+      icon: '🇵🇱',
+      style: 'mall',
+      minRep: 25,
+      openCost: 28000,
+      weeklyUpkeep: 1400,
+      salesBoostPct: 22,
+      marginBonus: 8,
+      weeklyFans: 28,
+      repBonus: 5,
+      desc: 'Вихід на ринок Центральної Європи у топовому ТРЦ.'
+    },
+    {
+      id: 'london_flagship',
+      name: 'Флагман у Лондоні',
+      icon: '🇬🇧',
+      style: 'flagship',
+      minRep: 40,
+      openCost: 65000,
+      weeklyUpkeep: 3000,
+      salesBoostPct: 32,
+      marginBonus: 12,
+      weeklyFans: 48,
+      repBonus: 8,
+      desc: 'Скляний двоповерховий флагман на головній торговій вулиці.'
+    },
+    {
+      id: 'nyc_cube',
+      name: 'Скляний куб у Нью-Йорку',
+      icon: '🇺🇸',
+      style: 'cube',
+      minRep: 55,
+      openCost: 130000,
+      weeklyUpkeep: 5800,
+      salesBoostPct: 45,
+      marginBonus: 16,
+      weeklyFans: 80,
+      repBonus: 10,
+      desc: 'Культовий цілодобовий простір бренду на П’ятій авеню.'
+    },
+    {
+      id: 'tokyo_tower',
+      name: 'Техно-центр у Токіо',
+      icon: '🇯🇵',
+      style: 'neon',
+      minRep: 68,
+      openCost: 190000,
+      weeklyUpkeep: 8200,
+      salesBoostPct: 55,
+      marginBonus: 20,
+      weeklyFans: 110,
+      repBonus: 12,
+      desc: 'Футуристичний шоурум у Сібуї з кібер-вітринами та ігровою зоною.'
+    },
+    {
+      id: 'dubai_palace',
+      name: 'Люкс-галерея в Дубаї',
+      icon: '🇦🇪',
+      style: 'luxury',
+      minRep: 80,
+      openCost: 320000,
+      weeklyUpkeep: 13500,
+      salesBoostPct: 75,
+      marginBonus: 28,
+      weeklyFans: 160,
+      repBonus: 15,
+      desc: 'Найпрестижніший мега-магазин світу для VIP-покупців.'
+    }
   ]
 };
 
@@ -5668,6 +5784,311 @@ window.PhoneTycoon.OfficeRenderer = (function () {
   <script>
 window.PhoneTycoon = window.PhoneTycoon || {};
 
+window.PhoneTycoon.StoreRenderer = (function () {
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function getHighestOpenStore(state) {
+    const DATA = window.PhoneTycoon.DATA;
+    const list = (DATA && DATA.OFFICIAL_STORES) || [];
+    const opened = (state && state.stores) || [];
+    let best = null;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const def = list[i];
+      for (let j = 0; j < opened.length; j++) {
+        if (opened[j].id === def.id) {
+          best = { def: def, entry: opened[j] };
+          return best;
+        }
+      }
+    }
+    return null;
+  }
+
+  function drawSkyAndPavement(ctx, cssW, cssH, style) {
+    const isNight = style === 'neon' || style === 'cube' || style === 'luxury';
+    const sky = ctx.createLinearGradient(0, 0, 0, cssH * 0.8);
+    if (isNight) {
+      sky.addColorStop(0, '#0f172a');
+      sky.addColorStop(1, '#1e293b');
+    } else if (style === 'none') {
+      sky.addColorStop(0, '#f1f5f9');
+      sky.addColorStop(1, '#e2e8f0');
+    } else {
+      sky.addColorStop(0, '#dbeafe');
+      sky.addColorStop(1, '#eff6ff');
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, cssW, cssH * 0.82);
+
+    // Sidewalk
+    const sideY = cssH * 0.82;
+    ctx.fillStyle = isNight ? '#334155' : '#cbd5e1';
+    ctx.fillRect(0, sideY, cssW, cssH - sideY);
+    ctx.fillStyle = isNight ? '#475569' : '#94a3b8';
+    ctx.fillRect(0, sideY, cssW, 2);
+  }
+
+  function drawShopper(ctx, x, y, shirtColor, accent) {
+    ctx.save();
+    // Legs
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(x - 2, y - 7);
+    ctx.lineTo(x - 2.5, y);
+    ctx.moveTo(x + 2, y - 7);
+    ctx.lineTo(x + 2.5, y);
+    ctx.stroke();
+
+    // Torso
+    roundRectPath(ctx, x - 4.5, y - 16, 9, 10, 3);
+    ctx.fillStyle = shirtColor;
+    ctx.fill();
+
+    // Head
+    ctx.beginPath();
+    ctx.arc(x, y - 20, 3.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#fde68a';
+    ctx.fill();
+
+    // Shopping bag
+    ctx.fillStyle = accent || '#2563eb';
+    ctx.fillRect(x + 4.5, y - 10, 4.5, 5.5);
+    ctx.restore();
+  }
+
+  function drawEmptyStorefront(ctx, cssW, cssH) {
+    drawSkyAndPavement(ctx, cssW, cssH, 'none');
+    const bw = Math.min(cssW * 0.72, 230);
+    const bh = cssH * 0.62;
+    const bx = (cssW - bw) / 2;
+    const by = cssH * 0.82 - bh;
+
+    roundRectPath(ctx, bx, by, bw, bh, 6);
+    ctx.fillStyle = '#f8fafc';
+    ctx.fill();
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Shutter / closed glass
+    roundRectPath(ctx, bx + 12, by + 26, bw - 24, bh - 34, 4);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fill();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(bx, by, bw, 20);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 10px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('ПАРТНЕРСЬКИЙ РІТЕЙЛ', cssW / 2, by + 13.5);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = '600 11px "Segoe UI", sans-serif';
+    ctx.fillText('Відкрийте перший офіційний магазин нижче', cssW / 2, by + bh * 0.56);
+  }
+
+  function drawStorefront(canvas, state) {
+    if (!canvas || !state) return;
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const cssW = rect.width || canvas.width || 320;
+    const cssH = rect.height || canvas.height || 145;
+    if (cssW <= 0 || cssH <= 0) return;
+
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cssW, cssH);
+
+    const best = getHighestOpenStore(state);
+    if (!best) {
+      drawEmptyStorefront(ctx, cssW, cssH);
+      return;
+    }
+
+    const def = best.def;
+    const level = Math.max(1, Math.min(3, best.entry.level || 1));
+    const style = def.style || 'boutique';
+    const brandColor = state.brandColor || '#2563eb';
+    const isNight = style === 'neon' || style === 'cube' || style === 'luxury';
+
+    drawSkyAndPavement(ctx, cssW, cssH, style);
+
+    const bw = Math.min(cssW * 0.88, style === 'flagship' || style === 'cube' || style === 'luxury' ? 286 : 254);
+    const bh = cssH * 0.72;
+    const bx = (cssW - bw) / 2;
+    const by = cssH * 0.82 - bh;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
+
+    // Building shell
+    roundRectPath(ctx, bx, by, bw, bh, style === 'cube' ? 4 : 8);
+    if (style === 'luxury') {
+      ctx.fillStyle = '#1f2937';
+    } else if (style === 'neon') {
+      ctx.fillStyle = '#111827';
+    } else if (style === 'cube') {
+      ctx.fillStyle = '#e0f2fe';
+    } else {
+      ctx.fillStyle = '#ffffff';
+    }
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = style === 'luxury' ? '#d97706' : style === 'neon' ? '#06b6d4' : '#94a3b8';
+    ctx.stroke();
+
+    // Header fascia banner in brandColor
+    const headerH = 24;
+    ctx.fillStyle = style === 'luxury' ? '#0f172a' : brandColor;
+    roundRectPath(ctx, bx, by, bw, headerH, 6);
+    ctx.fill();
+    if (style === 'luxury') {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Logo & company name on header
+    const LogoRenderer = window.PhoneTycoon.LogoRenderer;
+    const compName = String(state.companyName || 'NovaPhone').slice(0, 14);
+    if (LogoRenderer && state.logo) {
+      LogoRenderer.drawLogo(ctx, bx + 10, by + 3, 18, state.logo, {});
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(compName + ' STORE', bx + 34, by + 16);
+
+    // Level stars on right of fascia
+    const stars = '★'.repeat(level);
+    ctx.fillStyle = '#fde047';
+    ctx.font = '700 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(stars, bx + bw - 10, by + 16);
+
+    // Glass storefront area
+    const winX = bx + 10;
+    const winY = by + headerH + 6;
+    const winW = bw - 20;
+    const winH = bh - headerH - 10;
+
+    // Split into left showcase, center door, right showcase
+    const doorW = Math.min(34, winW * 0.16);
+    const doorX = cssW / 2 - doorW / 2;
+    const showcaseW = (winW - doorW - 12) / 2;
+
+    const glassGrad = ctx.createLinearGradient(winX, winY, winX, winY + winH);
+    glassGrad.addColorStop(0, isNight ? '#1e293b' : '#f0f9ff');
+    glassGrad.addColorStop(1, isNight ? '#0f172a' : '#dbeafe');
+
+    // Left window
+    roundRectPath(ctx, winX, winY, showcaseW, winH, 4);
+    ctx.fillStyle = glassGrad;
+    ctx.fill();
+    ctx.strokeStyle = isNight ? '#38bdf8' : '#94a3b8';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // Right window
+    const rightWinX = doorX + doorW + 6;
+    roundRectPath(ctx, rightWinX, winY, showcaseW, winH, 4);
+    ctx.fillStyle = glassGrad;
+    ctx.fill();
+    ctx.stroke();
+
+    // Entrance door
+    roundRectPath(ctx, doorX, winY + 4, doorW, winH - 4, 3);
+    ctx.fillStyle = isNight ? '#0284c7' : '#38bdf8';
+    ctx.globalAlpha = 0.35;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = brandColor;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cssW / 2, winY + 4);
+    ctx.lineTo(cssW / 2, winY + winH);
+    ctx.stroke();
+
+    // Device display pedestals inside windows
+    const PhoneRenderer = window.PhoneTycoon.PhoneRenderer;
+    const phones = (state.phones || []).filter(function (p) { return p.active; });
+    const displayList = phones.length > 0 ? phones : (state.phones || []);
+    const pedY = winY + winH - 12;
+
+    const slots = [
+      winX + showcaseW * 0.5,
+      rightWinX + showcaseW * 0.5
+    ];
+    for (let sIdx = 0; sIdx < slots.length; sIdx++) {
+      const sx = slots[sIdx];
+      // Pedestal
+      ctx.fillStyle = isNight ? '#334155' : '#e2e8f0';
+      roundRectPath(ctx, sx - 16, pedY, 32, 10, 2);
+      ctx.fill();
+
+      const model = displayList[sIdx % Math.max(1, displayList.length)];
+      if (model && model.config && PhoneRenderer && PhoneRenderer.drawMiniDevice) {
+        PhoneRenderer.drawMiniDevice(ctx, sx, pedY - 21, 34, 34, model.config, brandColor, state.companyName, state.logo);
+      } else {
+        // Default demo phone silhouette in window
+        ctx.fillStyle = brandColor;
+        roundRectPath(ctx, sx - 9, pedY - 34, 18, 32, 3);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        roundRectPath(ctx, sx - 7, pedY - 31, 14, 26, 2);
+        ctx.fill();
+      }
+    }
+
+    // Shoppers outside proportional to store level / total stores
+    const shopperCount = Math.min(4, 1 + level + ((state.stores || []).length > 2 ? 1 : 0));
+    const shirtPalette = ['#2563eb', '#16a34a', '#d97706', '#ec4899'];
+    const baseY = cssH * 0.82 + 8;
+    for (let k = 0; k < shopperCount; k++) {
+      const side = k % 2 === 0 ? -1 : 1;
+      const offset = 24 + Math.floor(k / 2) * 32;
+      drawShopper(ctx, cssW / 2 + side * offset, baseY, shirtPalette[k % shirtPalette.length], brandColor);
+    }
+
+    // Location & count pill at top-right of canvas
+    const openCount = (state.stores || []).length;
+    const badgeText = def.icon + ' ' + openCount + ' маг.';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    roundRectPath(ctx, cssW - 66, 6, 60, 18, 9);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 10px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(badgeText, cssW - 36, 18);
+
+    ctx.restore();
+  }
+
+  return {
+    drawStorefront: drawStorefront
+  };
+})();
+
+</script>
+  <script>
+window.PhoneTycoon = window.PhoneTycoon || {};
+
 window.PhoneTycoon.ChartRenderer = (function () {
   function setupCanvas(canvas) {
     if (!canvas) return null;
@@ -6047,6 +6468,7 @@ window.PhoneTycoon.Engine = (function () {
       customLogos: customLogos,
       customBoxes: [],
       unlockedDeviceTypes: ['phone'],
+      stores: [],
       cash: 25000,
       debt: 0,
       rp: 10,
@@ -6182,19 +6604,67 @@ window.PhoneTycoon.Engine = (function () {
     return marketingBonus;
   }
 
+  function getStoreLevelScale(level) {
+    if (level >= 3) return { bonus: 1.95, upkeep: 1.75 };
+    if (level === 2) return { bonus: 1.45, upkeep: 1.35 };
+    return { bonus: 1, upkeep: 1 };
+  }
+
+  function getStoreUpgradeCost(storeDef, currentLevel) {
+    if (!storeDef) return null;
+    if (currentLevel === 1) return Math.round(storeDef.openCost * 0.75);
+    if (currentLevel === 2) return Math.round(storeDef.openCost * 1.4);
+    return null;
+  }
+
+  function getStoresSummary() {
+    const empty = { count: 0, totalLevels: 0, salesBoostPct: 0, marginBonus: 0, weeklyFans: 0, weeklyUpkeep: 0 };
+    if (!state || !state.stores || state.stores.length === 0) return empty;
+    const list = DATA.OFFICIAL_STORES || [];
+    let count = 0;
+    let totalLevels = 0;
+    let salesBoostPct = 0;
+    let marginBonus = 0;
+    let weeklyFans = 0;
+    let weeklyUpkeep = 0;
+    for (let i = 0; i < state.stores.length; i++) {
+      const entry = state.stores[i];
+      const def = findById(list, entry.id);
+      if (!def) continue;
+      const lvl = Math.max(1, Math.min(3, entry.level || 1));
+      const scale = getStoreLevelScale(lvl);
+      count += 1;
+      totalLevels += lvl;
+      salesBoostPct += Math.round(def.salesBoostPct * scale.bonus);
+      marginBonus += Math.round(def.marginBonus * scale.bonus);
+      weeklyFans += Math.round(def.weeklyFans * scale.bonus);
+      weeklyUpkeep += Math.round(def.weeklyUpkeep * scale.upkeep);
+    }
+    return {
+      count: count,
+      totalLevels: totalLevels,
+      salesBoostPct: salesBoostPct,
+      marginBonus: marginBonus,
+      weeklyFans: weeklyFans,
+      weeklyUpkeep: weeklyUpkeep
+    };
+  }
+
   function getWeeklyExpenses() {
-    if (!state) return { rent: 0, salaries: 0, interest: 0, total: 0 };
+    if (!state) return { rent: 0, salaries: 0, stores: 0, interest: 0, total: 0 };
     const office = DATA.OFFICE_TIERS[state.officeTier] || DATA.OFFICE_TIERS[0];
     let salaries = 0;
     for (let i = 0; i < state.employees.length; i++) {
       salaries += state.employees[i].salary;
     }
+    const storeStats = getStoresSummary();
     const interest = state.debt > 0 ? Math.round(state.debt * 0.03) : 0;
     return {
       rent: office.weeklyRent,
       salaries: salaries,
+      stores: storeStats.weeklyUpkeep,
       interest: interest,
-      total: office.weeklyRent + salaries + interest
+      total: office.weeklyRent + salaries + storeStats.weeklyUpkeep + interest
     };
   }
 
@@ -6202,7 +6672,7 @@ window.PhoneTycoon.Engine = (function () {
     if (!state) {
       return {
         revenue: 0,
-        expenses: { rent: 0, salaries: 0, interest: 0, total: 0 },
+        expenses: { rent: 0, salaries: 0, stores: 0, interest: 0, total: 0 },
         netProfit: 0,
         rpPerWeek: 1.5,
         devSpeed: 1.0,
@@ -6377,14 +6847,16 @@ window.PhoneTycoon.Engine = (function () {
     const hypeFactor = 1 + (mkt.hype + estRatingMid * 4) / 100;
     const priceMult = computePriceElasticity(cfg.retailPrice, hw.seg, hw.devType.priceMult);
     const mktTeamBonus = getMarketingBonus();
+    const storeStats = getStoresSummary();
+    const storeSalesMult = 1 + storeStats.salesBoostPct / 100;
 
     const baseFirstWeek =
       hw.seg.baseDemand * (hw.devType.demandMult || 1) * 0.35 * ratingFactor * 1.35 * trendMult *
-      priceMult * fanFactor * repFactor * hypeFactor * mktTeamBonus;
+      priceMult * fanFactor * repFactor * hypeFactor * mktTeamBonus * storeSalesMult;
 
     const estFirstWeekUnitsMin = Math.max(0, Math.round(baseFirstWeek * 0.9));
     const estFirstWeekUnitsMax = Math.max(estFirstWeekUnitsMin, Math.round(baseFirstWeek * 1.1));
-    const margin = cfg.retailPrice - econ.unitCost;
+    const margin = cfg.retailPrice - econ.unitCost + storeStats.marginBonus;
     const breakEvenUnits = margin > 0 ? Math.ceil(econ.devCost / margin) : null;
 
     return {
@@ -6542,6 +7014,8 @@ window.PhoneTycoon.Engine = (function () {
 
     // 3. Weekly Sales of Active Phones
     const marketingBonus = getMarketingBonus();
+    const storeStats = getStoresSummary();
+    const storeSalesMult = 1 + storeStats.salesBoostPct / 100;
 
     const trendObj = findById(DATA.TRENDS, state.currentTrend.trendId) || DATA.TRENDS[0];
     let weeklyRevenue = 0;
@@ -6589,11 +7063,12 @@ window.PhoneTycoon.Engine = (function () {
         repFactor *
         hypeFactor *
         marketingBonus *
+        storeSalesMult *
         noise
       );
       units = Math.max(0, units);
 
-      const unitMargin = phone.retailPrice - phone.unitCost;
+      const unitMargin = phone.retailPrice - phone.unitCost + storeStats.marginBonus;
       const rev = units * phone.retailPrice;
       const grossProfit = units * unitMargin;
 
@@ -6613,6 +7088,12 @@ window.PhoneTycoon.Engine = (function () {
         const fanMult = 1 + (boxEcon.fanBonusPct || 0) / 100;
         state.fans += Math.round(units * ((phone.rating - 5.5) * 0.06) * fanMult);
       }
+    }
+
+    // Passive fan growth from official store foot traffic
+    if (storeStats.weeklyFans > 0) {
+      const hasActiveModel = state.phones.some(function (p) { return p.active; });
+      state.fans += hasActiveModel ? storeStats.weeklyFans : Math.max(1, Math.round(storeStats.weeklyFans * 0.4));
     }
 
     if (weeklyMarginProfit > 0) {
@@ -6790,6 +7271,9 @@ window.PhoneTycoon.Engine = (function () {
       }
       if (!state.unlockedDeviceTypes) {
         state.unlockedDeviceTypes = ['phone'];
+      }
+      if (!state.stores) {
+        state.stores = [];
       }
       state.paused = false;
       accumMs = 0;
@@ -7270,6 +7754,73 @@ window.PhoneTycoon.Engine = (function () {
     return { ok: true };
   }
 
+  function openStore(storeId) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    if (!state.stores) state.stores = [];
+    if (findById(state.stores, storeId)) return { ok: false, error: 'Цей магазин уже відкрито.' };
+    const storeDef = findById(DATA.OFFICIAL_STORES || [], storeId);
+    if (!storeDef) return { ok: false, error: 'Невідомий магазин.' };
+    if (state.reputation < storeDef.minRep) {
+      return { ok: false, error: 'Потрібна репутація ' + storeDef.minRep + '+.' };
+    }
+    if (state.cash < storeDef.openCost) {
+      return { ok: false, error: 'Недостатньо коштів (потрібно $' + storeDef.openCost.toLocaleString('en-US') + ').' };
+    }
+
+    state.cash -= storeDef.openCost;
+    state.stores.push({
+      id: storeId,
+      level: 1,
+      openedYear: state.year,
+      openedWeek: state.week
+    });
+    state.reputation = Math.min(100, state.reputation + storeDef.repBonus);
+    addNews(state.companyName + ' відкрила офіційний магазин: ' + storeDef.name + '!');
+    saveGame(true);
+    emit('toast', { text: 'Відкрито: ' + storeDef.icon + ' ' + storeDef.name, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function upgradeStore(storeId) {
+    if (!state || !state.stores) return { ok: false, error: 'Гра не запущена.' };
+    const entry = findById(state.stores, storeId);
+    if (!entry) return { ok: false, error: 'Магазин ще не відкрито.' };
+    if (entry.level >= 3) return { ok: false, error: 'Досягнуто максимального рівня магазину.' };
+    const storeDef = findById(DATA.OFFICIAL_STORES || [], storeId);
+    if (!storeDef) return { ok: false, error: 'Невідомий магазин.' };
+    const cost = getStoreUpgradeCost(storeDef, entry.level);
+    if (!cost || state.cash < cost) {
+      return { ok: false, error: 'Недостатньо коштів (потрібно $' + (cost || 0).toLocaleString('en-US') + ').' };
+    }
+
+    state.cash -= cost;
+    entry.level += 1;
+    state.reputation = Math.min(100, state.reputation + 2);
+    addNews(state.companyName + ' розширила магазин «' + storeDef.name + '» до ' + entry.level + '-го рівня.');
+    saveGame(true);
+    emit('toast', { text: storeDef.name + ' покращено до рівня ' + entry.level + '!', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function closeStore(storeId) {
+    if (!state || !state.stores) return { ok: false, error: 'Гра не запущена.' };
+    const idx = state.stores.findIndex(function (st) { return st.id === storeId; });
+    if (idx === -1) return { ok: false, error: 'Магазин не знайдено.' };
+    const storeDef = findById(DATA.OFFICIAL_STORES || [], storeId);
+    const refund = storeDef ? Math.round(storeDef.openCost * 0.3) : 0;
+    state.stores.splice(idx, 1);
+    state.cash += refund;
+    if (storeDef) {
+      addNews(state.companyName + ' закрила магазин «' + storeDef.name + '».');
+    }
+    saveGame(true);
+    emit('toast', { text: 'Магазин закрито (повернуто $' + refund.toLocaleString('en-US') + ').', type: 'info' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
   function takeLoan(amount) {
     if (!state) return { ok: false, error: 'Гра не запущена.' };
     if (state.debt + amount > 150000) {
@@ -7367,6 +7918,11 @@ window.PhoneTycoon.Engine = (function () {
     fireEmployee: fireEmployee,
     refreshCandidates: refreshCandidates,
     upgradeOffice: upgradeOffice,
+    getStoresSummary: getStoresSummary,
+    getStoreUpgradeCost: getStoreUpgradeCost,
+    openStore: openStore,
+    upgradeStore: upgradeStore,
+    closeStore: closeStore,
     takeLoan: takeLoan,
     repayLoan: repayLoan,
     resolveEvent: resolveEvent
@@ -7386,6 +7942,7 @@ window.PhoneTycoon.UI = (function () {
   const ChartRenderer = window.PhoneTycoon.ChartRenderer;
   const LogoRenderer = window.PhoneTycoon.LogoRenderer;
   const BoxRenderer = window.PhoneTycoon.BoxRenderer;
+  const StoreRenderer = window.PhoneTycoon.StoreRenderer;
 
   let activeTab = 'models';
   let activeRndSubtab = 'components';
@@ -7816,6 +8373,7 @@ window.PhoneTycoon.UI = (function () {
     $('stat-weekly-exp').textContent = fmtMoney(wStats.expenses.total);
     const expParts = ['Оренда ' + fmtMoney(wStats.expenses.rent)];
     if (wStats.expenses.salaries > 0) expParts.push('ЗП ' + fmtMoney(wStats.expenses.salaries));
+    if (wStats.expenses.stores > 0) expParts.push('Маг. ' + fmtMoney(wStats.expenses.stores));
     if (wStats.expenses.interest > 0) expParts.push('% ' + fmtMoney(wStats.expenses.interest));
     $('stat-exp-detail').textContent = expParts.join(' • ');
     $('stat-dev-rp').textContent = '+' + wStats.rpPerWeek + ' RP • ' + wStats.devSpeed + 'x';
@@ -7857,7 +8415,8 @@ window.PhoneTycoon.UI = (function () {
       card.appendChild(canvas);
 
       const scoreCls = phone.rating >= 7.5 ? 'score-high' : phone.rating >= 5.5 ? 'score-mid' : 'score-low';
-      const unitMargin = phone.retailPrice - phone.unitCost;
+      const storeStats = Engine.getStoresSummary ? Engine.getStoresSummary() : null;
+      const unitMargin = phone.retailPrice - phone.unitCost + (storeStats ? storeStats.marginBonus : 0);
       const weeklyRev = phone.lastWeekUnits * phone.retailPrice;
       const dt = Engine.getDeviceType(phone.config.deviceType);
       const body = document.createElement('div');
@@ -7900,6 +8459,8 @@ window.PhoneTycoon.UI = (function () {
       renderModelsTab(container, s);
     } else if (activeTab === 'rnd') {
       renderRndTab(container, s);
+    } else if (activeTab === 'stores') {
+      renderStoresTab(container, s);
     } else if (activeTab === 'team') {
       renderTeamTab(container, s);
     } else if (activeTab === 'market') {
@@ -8137,6 +8698,141 @@ window.PhoneTycoon.UI = (function () {
     }
 
     container.appendChild(list);
+  }
+
+  function renderStoresTab(container, s) {
+    container.innerHTML = '';
+
+    // Storefront 2D showcase
+    const previewCard = document.createElement('div');
+    previewCard.className = 'chart-box storefront-card';
+    const canvas = document.createElement('canvas');
+    canvas.id = 'storefrontCanvas';
+    canvas.className = 'storefront-canvas';
+    previewCard.appendChild(canvas);
+    container.appendChild(previewCard);
+
+    const storeList = DATA.OFFICIAL_STORES || [];
+    const opened = s.stores || [];
+    const summary = Engine.getStoresSummary();
+
+    const summaryBox = document.createElement('div');
+    summaryBox.className = 'card-subtle';
+    summaryBox.innerHTML =
+      '<div class="summary-row"><span>Відкрито магазинів:</span><strong>' + summary.count + ' / ' + storeList.length + '</strong></div>' +
+      '<div class="summary-row"><span>Бонус до продажів:</span><strong>+' + summary.salesBoostPct + '%</strong></div>' +
+      '<div class="summary-row"><span>Пряма маржа (без посередників):</span><strong>+' + fmtMoney(summary.marginBonus) + '/шт</strong></div>' +
+      '<div class="summary-row"><span>Нові фанати щотижня:</span><strong>+' + summary.weeklyFans + '/тиж</strong></div>' +
+      '<div class="summary-row"><span>Утримання мережі:</span><strong>' + fmtMoney(summary.weeklyUpkeep) + '/тиж</strong></div>';
+    container.appendChild(summaryBox);
+
+    const list = document.createElement('div');
+    list.className = 'list-stack';
+
+    storeList.forEach(function (def) {
+      const entry = opened.find(function (st) { return st.id === def.id; });
+      const isOpen = !!entry;
+      const level = isOpen ? Math.max(1, Math.min(3, entry.level || 1)) : 1;
+      const bonusScale = level >= 3 ? 1.95 : level === 2 ? 1.45 : 1;
+      const upkeepScale = level >= 3 ? 1.75 : level === 2 ? 1.35 : 1;
+
+      const curSales = Math.round(def.salesBoostPct * bonusScale);
+      const curMargin = Math.round(def.marginBonus * bonusScale);
+      const curFans = Math.round(def.weeklyFans * bonusScale);
+      const curUpkeep = Math.round(def.weeklyUpkeep * upkeepScale);
+
+      const card = document.createElement('div');
+      card.className = 'item-card' + (isOpen ? ' unlocked' : '');
+
+      let badgeHtml = '';
+      if (isOpen) {
+        badgeHtml = '<span class="badge badge-good">Рівень ' + level + '/3</span>';
+      } else if (s.reputation < def.minRep) {
+        badgeHtml = '<span class="badge badge-warn">Потрібна реп. ' + def.minRep + '</span>';
+      } else {
+        badgeHtml = '<span class="badge badge-good">Доступно</span>';
+      }
+
+      card.innerHTML =
+        '<div class="item-head">' +
+          '<div>' +
+            '<h4>' + def.icon + ' ' + def.name + '</h4>' +
+            '<span class="muted-text">' + def.desc + '</span>' +
+          '</div>' +
+          badgeHtml +
+        '</div>' +
+        '<div class="item-meta">' +
+          '<span>Продажі: <strong>+' + curSales + '%</strong></span>' +
+          '<span>Маржа: <strong>+' + fmtMoney(curMargin) + '/шт</strong></span>' +
+          '<span>Фанати: <strong>+' + curFans + '/тиж</strong></span>' +
+          '<span>Оренда: <strong>' + fmtMoney(curUpkeep) + '/тиж</strong></span>' +
+          (!isOpen ? '<span>Репутація: <strong>+' + def.repBonus + '</strong></span>' : '') +
+        '</div>';
+
+      const actRow = document.createElement('div');
+      actRow.className = 'item-actions';
+
+      if (!isOpen) {
+        const openBtn = document.createElement('button');
+        openBtn.className = 'btn btn-primary btn-sm';
+        openBtn.disabled = s.reputation < def.minRep || s.cash < def.openCost;
+        openBtn.textContent = 'Відкрити (' + fmtMoney(def.openCost) + ')';
+        openBtn.onclick = function () {
+          const res = Engine.openStore(def.id);
+          if (res.ok) Audio.play('unlock');
+          else {
+            Audio.play('error');
+            showToast(res.error, 'error');
+          }
+        };
+        actRow.appendChild(openBtn);
+      } else {
+        if (level < 3) {
+          const upCost = Engine.getStoreUpgradeCost(def, level);
+          const upBtn = document.createElement('button');
+          upBtn.className = 'btn btn-primary btn-sm';
+          upBtn.disabled = !upCost || s.cash < upCost;
+          upBtn.textContent = 'Покращити до рів. ' + (level + 1) + ' (' + fmtMoney(upCost) + ')';
+          upBtn.onclick = function () {
+            const res = Engine.upgradeStore(def.id);
+            if (res.ok) Audio.play('unlock');
+            else {
+              Audio.play('error');
+              showToast(res.error, 'error');
+            }
+          };
+          actRow.appendChild(upBtn);
+        } else {
+          const maxSpan = document.createElement('span');
+          maxSpan.className = 'badge badge-good';
+          maxSpan.textContent = 'Макс. рівень';
+          actRow.appendChild(maxSpan);
+        }
+
+        const refund = Math.round(def.openCost * 0.3);
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'btn btn-danger-outline btn-sm';
+        closeBtn.textContent = 'Закрити (+' + fmtMoney(refund) + ')';
+        closeBtn.onclick = function () {
+          Audio.play('click');
+          Engine.closeStore(def.id);
+        };
+        actRow.appendChild(closeBtn);
+      }
+
+      card.appendChild(actRow);
+      list.appendChild(card);
+    });
+
+    container.appendChild(list);
+
+    const drawFn = function () {
+      if (StoreRenderer && canvas) {
+        StoreRenderer.drawStorefront(canvas, s);
+      }
+    };
+    drawFn();
+    requestAnimationFrame(drawFn);
   }
 
   function renderTeamTab(container, s) {

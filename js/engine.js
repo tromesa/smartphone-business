@@ -191,6 +191,7 @@ window.PhoneTycoon.Engine = (function () {
       customLogos: customLogos,
       customBoxes: [],
       unlockedDeviceTypes: ['phone'],
+      stores: [],
       cash: 25000,
       debt: 0,
       rp: 10,
@@ -326,19 +327,67 @@ window.PhoneTycoon.Engine = (function () {
     return marketingBonus;
   }
 
+  function getStoreLevelScale(level) {
+    if (level >= 3) return { bonus: 1.95, upkeep: 1.75 };
+    if (level === 2) return { bonus: 1.45, upkeep: 1.35 };
+    return { bonus: 1, upkeep: 1 };
+  }
+
+  function getStoreUpgradeCost(storeDef, currentLevel) {
+    if (!storeDef) return null;
+    if (currentLevel === 1) return Math.round(storeDef.openCost * 0.75);
+    if (currentLevel === 2) return Math.round(storeDef.openCost * 1.4);
+    return null;
+  }
+
+  function getStoresSummary() {
+    const empty = { count: 0, totalLevels: 0, salesBoostPct: 0, marginBonus: 0, weeklyFans: 0, weeklyUpkeep: 0 };
+    if (!state || !state.stores || state.stores.length === 0) return empty;
+    const list = DATA.OFFICIAL_STORES || [];
+    let count = 0;
+    let totalLevels = 0;
+    let salesBoostPct = 0;
+    let marginBonus = 0;
+    let weeklyFans = 0;
+    let weeklyUpkeep = 0;
+    for (let i = 0; i < state.stores.length; i++) {
+      const entry = state.stores[i];
+      const def = findById(list, entry.id);
+      if (!def) continue;
+      const lvl = Math.max(1, Math.min(3, entry.level || 1));
+      const scale = getStoreLevelScale(lvl);
+      count += 1;
+      totalLevels += lvl;
+      salesBoostPct += Math.round(def.salesBoostPct * scale.bonus);
+      marginBonus += Math.round(def.marginBonus * scale.bonus);
+      weeklyFans += Math.round(def.weeklyFans * scale.bonus);
+      weeklyUpkeep += Math.round(def.weeklyUpkeep * scale.upkeep);
+    }
+    return {
+      count: count,
+      totalLevels: totalLevels,
+      salesBoostPct: salesBoostPct,
+      marginBonus: marginBonus,
+      weeklyFans: weeklyFans,
+      weeklyUpkeep: weeklyUpkeep
+    };
+  }
+
   function getWeeklyExpenses() {
-    if (!state) return { rent: 0, salaries: 0, interest: 0, total: 0 };
+    if (!state) return { rent: 0, salaries: 0, stores: 0, interest: 0, total: 0 };
     const office = DATA.OFFICE_TIERS[state.officeTier] || DATA.OFFICE_TIERS[0];
     let salaries = 0;
     for (let i = 0; i < state.employees.length; i++) {
       salaries += state.employees[i].salary;
     }
+    const storeStats = getStoresSummary();
     const interest = state.debt > 0 ? Math.round(state.debt * 0.03) : 0;
     return {
       rent: office.weeklyRent,
       salaries: salaries,
+      stores: storeStats.weeklyUpkeep,
       interest: interest,
-      total: office.weeklyRent + salaries + interest
+      total: office.weeklyRent + salaries + storeStats.weeklyUpkeep + interest
     };
   }
 
@@ -346,7 +395,7 @@ window.PhoneTycoon.Engine = (function () {
     if (!state) {
       return {
         revenue: 0,
-        expenses: { rent: 0, salaries: 0, interest: 0, total: 0 },
+        expenses: { rent: 0, salaries: 0, stores: 0, interest: 0, total: 0 },
         netProfit: 0,
         rpPerWeek: 1.5,
         devSpeed: 1.0,
@@ -521,14 +570,16 @@ window.PhoneTycoon.Engine = (function () {
     const hypeFactor = 1 + (mkt.hype + estRatingMid * 4) / 100;
     const priceMult = computePriceElasticity(cfg.retailPrice, hw.seg, hw.devType.priceMult);
     const mktTeamBonus = getMarketingBonus();
+    const storeStats = getStoresSummary();
+    const storeSalesMult = 1 + storeStats.salesBoostPct / 100;
 
     const baseFirstWeek =
       hw.seg.baseDemand * (hw.devType.demandMult || 1) * 0.35 * ratingFactor * 1.35 * trendMult *
-      priceMult * fanFactor * repFactor * hypeFactor * mktTeamBonus;
+      priceMult * fanFactor * repFactor * hypeFactor * mktTeamBonus * storeSalesMult;
 
     const estFirstWeekUnitsMin = Math.max(0, Math.round(baseFirstWeek * 0.9));
     const estFirstWeekUnitsMax = Math.max(estFirstWeekUnitsMin, Math.round(baseFirstWeek * 1.1));
-    const margin = cfg.retailPrice - econ.unitCost;
+    const margin = cfg.retailPrice - econ.unitCost + storeStats.marginBonus;
     const breakEvenUnits = margin > 0 ? Math.ceil(econ.devCost / margin) : null;
 
     return {
@@ -686,6 +737,8 @@ window.PhoneTycoon.Engine = (function () {
 
     // 3. Weekly Sales of Active Phones
     const marketingBonus = getMarketingBonus();
+    const storeStats = getStoresSummary();
+    const storeSalesMult = 1 + storeStats.salesBoostPct / 100;
 
     const trendObj = findById(DATA.TRENDS, state.currentTrend.trendId) || DATA.TRENDS[0];
     let weeklyRevenue = 0;
@@ -733,11 +786,12 @@ window.PhoneTycoon.Engine = (function () {
         repFactor *
         hypeFactor *
         marketingBonus *
+        storeSalesMult *
         noise
       );
       units = Math.max(0, units);
 
-      const unitMargin = phone.retailPrice - phone.unitCost;
+      const unitMargin = phone.retailPrice - phone.unitCost + storeStats.marginBonus;
       const rev = units * phone.retailPrice;
       const grossProfit = units * unitMargin;
 
@@ -757,6 +811,12 @@ window.PhoneTycoon.Engine = (function () {
         const fanMult = 1 + (boxEcon.fanBonusPct || 0) / 100;
         state.fans += Math.round(units * ((phone.rating - 5.5) * 0.06) * fanMult);
       }
+    }
+
+    // Passive fan growth from official store foot traffic
+    if (storeStats.weeklyFans > 0) {
+      const hasActiveModel = state.phones.some(function (p) { return p.active; });
+      state.fans += hasActiveModel ? storeStats.weeklyFans : Math.max(1, Math.round(storeStats.weeklyFans * 0.4));
     }
 
     if (weeklyMarginProfit > 0) {
@@ -934,6 +994,9 @@ window.PhoneTycoon.Engine = (function () {
       }
       if (!state.unlockedDeviceTypes) {
         state.unlockedDeviceTypes = ['phone'];
+      }
+      if (!state.stores) {
+        state.stores = [];
       }
       state.paused = false;
       accumMs = 0;
@@ -1414,6 +1477,73 @@ window.PhoneTycoon.Engine = (function () {
     return { ok: true };
   }
 
+  function openStore(storeId) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    if (!state.stores) state.stores = [];
+    if (findById(state.stores, storeId)) return { ok: false, error: 'Цей магазин уже відкрито.' };
+    const storeDef = findById(DATA.OFFICIAL_STORES || [], storeId);
+    if (!storeDef) return { ok: false, error: 'Невідомий магазин.' };
+    if (state.reputation < storeDef.minRep) {
+      return { ok: false, error: 'Потрібна репутація ' + storeDef.minRep + '+.' };
+    }
+    if (state.cash < storeDef.openCost) {
+      return { ok: false, error: 'Недостатньо коштів (потрібно $' + storeDef.openCost.toLocaleString('en-US') + ').' };
+    }
+
+    state.cash -= storeDef.openCost;
+    state.stores.push({
+      id: storeId,
+      level: 1,
+      openedYear: state.year,
+      openedWeek: state.week
+    });
+    state.reputation = Math.min(100, state.reputation + storeDef.repBonus);
+    addNews(state.companyName + ' відкрила офіційний магазин: ' + storeDef.name + '!');
+    saveGame(true);
+    emit('toast', { text: 'Відкрито: ' + storeDef.icon + ' ' + storeDef.name, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function upgradeStore(storeId) {
+    if (!state || !state.stores) return { ok: false, error: 'Гра не запущена.' };
+    const entry = findById(state.stores, storeId);
+    if (!entry) return { ok: false, error: 'Магазин ще не відкрито.' };
+    if (entry.level >= 3) return { ok: false, error: 'Досягнуто максимального рівня магазину.' };
+    const storeDef = findById(DATA.OFFICIAL_STORES || [], storeId);
+    if (!storeDef) return { ok: false, error: 'Невідомий магазин.' };
+    const cost = getStoreUpgradeCost(storeDef, entry.level);
+    if (!cost || state.cash < cost) {
+      return { ok: false, error: 'Недостатньо коштів (потрібно $' + (cost || 0).toLocaleString('en-US') + ').' };
+    }
+
+    state.cash -= cost;
+    entry.level += 1;
+    state.reputation = Math.min(100, state.reputation + 2);
+    addNews(state.companyName + ' розширила магазин «' + storeDef.name + '» до ' + entry.level + '-го рівня.');
+    saveGame(true);
+    emit('toast', { text: storeDef.name + ' покращено до рівня ' + entry.level + '!', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function closeStore(storeId) {
+    if (!state || !state.stores) return { ok: false, error: 'Гра не запущена.' };
+    const idx = state.stores.findIndex(function (st) { return st.id === storeId; });
+    if (idx === -1) return { ok: false, error: 'Магазин не знайдено.' };
+    const storeDef = findById(DATA.OFFICIAL_STORES || [], storeId);
+    const refund = storeDef ? Math.round(storeDef.openCost * 0.3) : 0;
+    state.stores.splice(idx, 1);
+    state.cash += refund;
+    if (storeDef) {
+      addNews(state.companyName + ' закрила магазин «' + storeDef.name + '».');
+    }
+    saveGame(true);
+    emit('toast', { text: 'Магазин закрито (повернуто $' + refund.toLocaleString('en-US') + ').', type: 'info' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
   function takeLoan(amount) {
     if (!state) return { ok: false, error: 'Гра не запущена.' };
     if (state.debt + amount > 150000) {
@@ -1511,6 +1641,11 @@ window.PhoneTycoon.Engine = (function () {
     fireEmployee: fireEmployee,
     refreshCandidates: refreshCandidates,
     upgradeOffice: upgradeOffice,
+    getStoresSummary: getStoresSummary,
+    getStoreUpgradeCost: getStoreUpgradeCost,
+    openStore: openStore,
+    upgradeStore: upgradeStore,
+    closeStore: closeStore,
     takeLoan: takeLoan,
     repayLoan: repayLoan,
     resolveEvent: resolveEvent

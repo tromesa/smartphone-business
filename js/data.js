@@ -919,5 +919,106 @@ window.PhoneTycoon.DATA = {
     { id: 'earbuds', name: 'Навушники', unitCost: 9, ratingBonus: 0.25, hypeBonus: 9, fanBonus: 8, defaultIncluded: false },
     { id: 'stickers', name: 'Фірмові стікери', unitCost: 1, ratingBonus: 0.05, hypeBonus: 2, fanBonus: 5, defaultIncluded: false },
     { id: 'vip_card', name: 'VIP-картка власника', unitCost: 4, ratingBonus: 0.1, hypeBonus: 6, fanBonus: 7, defaultIncluded: false }
+  ],
+
+  OFFICIAL_STORES: [
+    {
+      id: 'online_store',
+      name: 'Офіційний інтернет-магазин',
+      icon: '🌐',
+      style: 'online',
+      minRep: 0,
+      openCost: 5000,
+      weeklyUpkeep: 250,
+      salesBoostPct: 10,
+      marginBonus: 4,
+      weeklyFans: 8,
+      repBonus: 2,
+      desc: 'Прямі продажі без посередників по всій країні.'
+    },
+    {
+      id: 'kyiv_boutique',
+      name: 'Фірмовий салон у Києві',
+      icon: '🇺🇦',
+      style: 'boutique',
+      minRep: 15,
+      openCost: 14000,
+      weeklyUpkeep: 750,
+      salesBoostPct: 16,
+      marginBonus: 6,
+      weeklyFans: 16,
+      repBonus: 4,
+      desc: 'Затишний шоурум у центрі столиці з тестовими стендами.'
+    },
+    {
+      id: 'warsaw_store',
+      name: 'Магазин у Варшаві (ЄС)',
+      icon: '🇵🇱',
+      style: 'mall',
+      minRep: 25,
+      openCost: 28000,
+      weeklyUpkeep: 1400,
+      salesBoostPct: 22,
+      marginBonus: 8,
+      weeklyFans: 28,
+      repBonus: 5,
+      desc: 'Вихід на ринок Центральної Європи у топовому ТРЦ.'
+    },
+    {
+      id: 'london_flagship',
+      name: 'Флагман у Лондоні',
+      icon: '🇬🇧',
+      style: 'flagship',
+      minRep: 40,
+      openCost: 65000,
+      weeklyUpkeep: 3000,
+      salesBoostPct: 32,
+      marginBonus: 12,
+      weeklyFans: 48,
+      repBonus: 8,
+      desc: 'Скляний двоповерховий флагман на головній торговій вулиці.'
+    },
+    {
+      id: 'nyc_cube',
+      name: 'Скляний куб у Нью-Йорку',
+      icon: '🇺🇸',
+      style: 'cube',
+      minRep: 55,
+      openCost: 130000,
+      weeklyUpkeep: 5800,
+      salesBoostPct: 45,
+      marginBonus: 16,
+      weeklyFans: 80,
+      repBonus: 10,
+      desc: 'Культовий цілодобовий простір бренду на П’ятій авеню.'
+    },
+    {
+      id: 'tokyo_tower',
+      name: 'Техно-центр у Токіо',
+      icon: '🇯🇵',
+      style: 'neon',
+      minRep: 68,
+      openCost: 190000,
+      weeklyUpkeep: 8200,
+      salesBoostPct: 55,
+      marginBonus: 20,
+      weeklyFans: 110,
+      repBonus: 12,
+      desc: 'Футуристичний шоурум у Сібуї з кібер-вітринами та ігровою зоною.'
+    },
+    {
+      id: 'dubai_palace',
+      name: 'Люкс-галерея в Дубаї',
+      icon: '🇦🇪',
+      style: 'luxury',
+      minRep: 80,
+      openCost: 320000,
+      weeklyUpkeep: 13500,
+      salesBoostPct: 75,
+      marginBonus: 28,
+      weeklyFans: 160,
+      repBonus: 15,
+      desc: 'Найпрестижніший мега-магазин світу для VIP-покупців.'
+    }
   ]
 };
