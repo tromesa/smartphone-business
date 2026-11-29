@@ -1844,6 +1844,17 @@ input[type="color"] {
   border-radius: 6px;
 }
 
+.device-type-pill.locked {
+  border-style: dashed;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.device-type-pill.locked:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
 .toast-container {
   position: fixed;
   right: 16px;

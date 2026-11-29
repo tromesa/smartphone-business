@@ -118,11 +118,13 @@ window.PhoneTycoon.BoxRenderer = (function () {
     const fgText = light ? '#0f172a' : '#ffffff';
     const mutedText = light ? '#475569' : 'rgba(255,255,255,0.72)';
 
-    // Box geometry
+    // Box geometry adapted to device type
+    const devType = phoneConfig.deviceType || 'phone';
+    const isWideBox = (devType === 'tv' || devType === 'monitor' || devType === 'laptop' || devType === 'console');
     const depthX = style === 'luxury' ? 24 : style === 'eco' ? 12 : 18;
     const depthY = style === 'luxury' ? 14 : style === 'eco' ? 7 : 10;
-    const boxH = Math.min(cssH * 0.72, 200);
-    const boxW = Math.min(cssW * 0.56, boxH * 0.62);
+    const boxH = isWideBox ? Math.min(cssH * 0.56, 150) : Math.min(cssH * 0.72, 200);
+    const boxW = isWideBox ? Math.min(cssW * 0.72, boxH * 1.25) : Math.min(cssW * 0.56, boxH * 0.66);
     const bx = (cssW - boxW - depthX) / 2;
     const by = (cssH - boxH - 22) / 2 + depthY * 0.4;
 
@@ -232,12 +234,19 @@ window.PhoneTycoon.BoxRenderer = (function () {
     // Center cover artwork
     const centerX = bx + boxW / 2;
     const centerY = by + boxH * 0.51;
+    const devTypeObj = (DATA.DEVICE_TYPES || []).find(function (d) { return d.id === devType; });
+    const coverLabel = devTypeObj ? devTypeObj.coverLabel : 'SMARTPHONE';
     if (cover === 'phone') {
-      const mph = boxH * 0.5;
-      const mpw = mph * 0.5;
-      drawMiniPhoneSilhouette(ctx, centerX, centerY - 4, mpw, mph, phoneConfig);
+      const PhoneRenderer = window.PhoneTycoon.PhoneRenderer;
+      if (PhoneRenderer && PhoneRenderer.drawMiniDevice) {
+        PhoneRenderer.drawMiniDevice(ctx, centerX, centerY - 2, boxW * 0.74, boxH * 0.5, phoneConfig, accent, companyName, opts.logo);
+      } else {
+        const mph = boxH * 0.5;
+        const mpw = mph * 0.5;
+        drawMiniPhoneSilhouette(ctx, centerX, centerY - 4, mpw, mph, phoneConfig);
+      }
     } else if (cover === 'logo') {
-      const lSize = Math.min(boxW * 0.52, 56);
+      const lSize = Math.min(boxW * 0.48, boxH * 0.42, 56);
       if (LogoRenderer && opts.logo) {
         LogoRenderer.drawLogo(ctx, centerX - lSize / 2, centerY - lSize / 2 - 4, lSize, opts.logo, {});
       }
@@ -251,7 +260,7 @@ window.PhoneTycoon.BoxRenderer = (function () {
       ctx.fillText(String(phoneConfig.modelName || 'Nova').slice(0, 14), centerX, centerY + 2);
       ctx.fillStyle = mutedText;
       ctx.font = '600 9px "Segoe UI", sans-serif';
-      ctx.fillText('SMARTPHONE', centerX, centerY + 16);
+      ctx.fillText(coverLabel, centerX, centerY + 16);
     }
 
     // Bottom model name on lid (unless text cover already placed it prominently)

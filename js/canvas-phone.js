@@ -382,6 +382,417 @@ window.PhoneTycoon.PhoneRenderer = (function () {
     ctx.restore();
   }
 
+  function fillChassisGrad(ctx, x, y, w, h, colorObj) {
+    const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+    if (colorObj.gradientHex) {
+      grad.addColorStop(0, colorObj.hex);
+      grad.addColorStop(1, colorObj.gradientHex);
+    } else {
+      grad.addColorStop(0, colorObj.highlightHex);
+      grad.addColorStop(0.45, colorObj.hex);
+      grad.addColorStop(1, colorObj.darkHex);
+    }
+    return grad;
+  }
+
+  function drawWallpaper(ctx, sx, sy, sw, sh, brandColor, modelName, small) {
+    const bgGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh);
+    bgGrad.addColorStop(0, brandColor || '#2563eb');
+    bgGrad.addColorStop(0.55, '#1e293b');
+    bgGrad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(sx, sy, sw, sh);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.beginPath();
+    ctx.arc(sx + sw * 0.78, sy + sh * 0.28, Math.min(sw, sh) * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!small && sw >= 42) {
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.font = '700 ' + Math.max(9, Math.round(Math.min(sw, sh) * 0.16)) + 'px "Segoe UI", sans-serif';
+      ctx.fillText(String(modelName || 'Nova').slice(0, 14), sx + sw / 2, sy + sh * 0.54);
+    }
+  }
+
+  function drawTablet(ctx, cssW, cssH, config, brandColor, companyName, bodyTier, screenTier, logo, singleView) {
+    if (singleView) {
+      const ph = cssH * 0.86;
+      const pw = Math.min(cssW * 0.88, ph * 0.74);
+      drawFront(ctx, (cssW - pw) / 2, (cssH - ph) / 2, pw, ph, config, brandColor, screenTier);
+      return;
+    }
+    const maxH = cssH * 0.68;
+    let pw = maxH * 0.74;
+    let ph = maxH;
+    const gap = Math.max(12, cssW * 0.05);
+    if (pw * 2 + gap > cssW * 0.92) {
+      pw = (cssW * 0.92 - gap) / 2;
+      ph = pw / 0.74;
+    }
+    const sx = (cssW - (pw * 2 + gap)) / 2;
+    const sy = (cssH - ph) / 2 + 6;
+    drawFront(ctx, sx, sy, pw, ph, config, brandColor, screenTier);
+    drawBack(ctx, sx + pw + gap, sy, pw, ph, config, companyName, bodyTier, brandColor, logo);
+    ctx.fillStyle = '#64748b';
+    ctx.font = '600 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Спереду', sx + pw / 2, sy + ph + 15);
+    ctx.fillText('Ззаду', sx + pw + gap + pw / 2, sy + ph + 15);
+  }
+
+  function drawLaptop(ctx, cssW, cssH, config, brandColor, companyName, logo, singleView) {
+    const colorObj = resolveBodyColor(config);
+    const scale = singleView ? 0.9 : 0.82;
+    const scrW = Math.min(cssW * 0.76 * scale, cssH * 0.84);
+    const scrH = scrW * 0.62;
+    const baseW = scrW * 1.14;
+    const baseH = Math.max(10, scrH * 0.16);
+    const sx = (cssW - scrW) / 2;
+    const sy = (cssH - scrH - baseH) / 2 + (singleView ? 0 : 8);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+
+    // Lid outer shell
+    roundRectPath(ctx, sx, sy, scrW, scrH, 8);
+    ctx.fillStyle = fillChassisGrad(ctx, sx, sy, scrW, scrH, colorObj);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.stroke();
+
+    // Inner display
+    const pad = Math.max(4, scrW * 0.04);
+    roundRectPath(ctx, sx + pad, sy + pad, scrW - pad * 2, scrH - pad * 2, 4);
+    ctx.fillStyle = '#0b101b';
+    ctx.fill();
+    ctx.save();
+    roundRectPath(ctx, sx + pad + 2, sy + pad + 2, scrW - pad * 2 - 4, scrH - pad * 2 - 4, 3);
+    ctx.clip();
+    drawWallpaper(ctx, sx + pad + 2, sy + pad + 2, scrW - pad * 2 - 4, scrH - pad * 2 - 4, brandColor, config.modelName, singleView);
+    ctx.restore();
+
+    // Keyboard deck base
+    const bx = (cssW - baseW) / 2;
+    const by = sy + scrH - 1;
+    ctx.beginPath();
+    ctx.moveTo(sx, by);
+    ctx.lineTo(sx + scrW, by);
+    ctx.lineTo(bx + baseW, by + baseH);
+    ctx.lineTo(bx, by + baseH);
+    ctx.closePath();
+    ctx.fillStyle = fillChassisGrad(ctx, bx, by, baseW, baseH, colorObj);
+    ctx.fill();
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Front lip notch
+    ctx.fillStyle = '#475569';
+    roundRectPath(ctx, cssW / 2 - baseW * 0.1, by + baseH - 4, baseW * 0.2, 3, 1.5);
+    ctx.fill();
+
+    if (!singleView) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(companyName || 'Nova').slice(0, 16) + ' • Ноутбук', cssW / 2, by + baseH + 16);
+    }
+    ctx.restore();
+  }
+
+  function drawPC(ctx, cssW, cssH, config, brandColor, companyName, logo, singleView) {
+    const colorObj = resolveBodyColor(config);
+    const th = cssH * (singleView ? 0.84 : 0.72);
+    const tw = Math.min(cssW * 0.6, th * 0.56);
+    const tx = (cssW - tw) / 2;
+    const ty = (cssH - th) / 2 + (singleView ? 0 : 6);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.2)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+
+    // Tower chassis
+    roundRectPath(ctx, tx, ty, tw, th, 8);
+    ctx.fillStyle = fillChassisGrad(ctx, tx, ty, tw, th, colorObj);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.stroke();
+
+    // Tempered glass side panel
+    const gx = tx + tw * 0.14;
+    const gy = ty + th * 0.1;
+    const gw = tw * 0.72;
+    const gh = th * 0.74;
+    roundRectPath(ctx, gx, gy, gw, gh, 5);
+    ctx.fillStyle = '#0f172a';
+    ctx.fill();
+
+    // RGB fans inside glass
+    const fanR = Math.max(4, gw * 0.16);
+    for (let f = 0; f < 2; f++) {
+      const fx = gx + gw * 0.34;
+      const fy = gy + gh * (0.28 + f * 0.34);
+      ctx.beginPath();
+      ctx.arc(fx, fy, fanR, 0, Math.PI * 2);
+      ctx.strokeStyle = brandColor || '#2563eb';
+      ctx.lineWidth = Math.max(1.5, fanR * 0.25);
+      ctx.stroke();
+    }
+    // GPU bar
+    ctx.fillStyle = brandColor || '#2563eb';
+    roundRectPath(ctx, gx + gw * 0.15, gy + gh * 0.76, gw * 0.7, Math.max(3, gh * 0.06), 2);
+    ctx.fill();
+
+    // Front logo / power LED
+    if (!singleView && window.PhoneTycoon.LogoRenderer && logo) {
+      window.PhoneTycoon.LogoRenderer.drawLogo(ctx, tx + tw / 2 - 11, ty + th * 0.87, 22, logo, {});
+    }
+
+    // Feet
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(tx + tw * 0.12, ty + th, tw * 0.16, 4);
+    ctx.fillRect(tx + tw * 0.72, ty + th, tw * 0.16, 4);
+
+    if (!singleView) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(companyName || 'Nova') + ' • Настільний ПК', cssW / 2, ty + th + 18);
+    }
+    ctx.restore();
+  }
+
+  function drawDisplayDevice(ctx, cssW, cssH, config, brandColor, companyName, isTV, singleView) {
+    const colorObj = resolveBodyColor(config);
+    const ratio = isTV ? 0.57 : 0.6;
+    const maxW = cssW * (singleView ? 0.86 : 0.82);
+    let sw = maxW;
+    let sh = sw * ratio;
+    const maxH = cssH * (singleView ? 0.72 : 0.62);
+    if (sh > maxH) {
+      sh = maxH;
+      sw = sh / ratio;
+    }
+    const sx = (cssW - sw) / 2;
+    const sy = (cssH - sh) / 2 - (singleView ? 4 : 0);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+
+    // Stand
+    if (isTV) {
+      ctx.fillStyle = colorObj.darkHex;
+      ctx.fillRect(sx + sw * 0.16, sy + sh, 4, 12);
+      ctx.fillRect(sx + sw * 0.84 - 4, sy + sh, 4, 12);
+    } else {
+      ctx.fillStyle = colorObj.darkHex;
+      ctx.fillRect(cssW / 2 - sw * 0.06, sy + sh, sw * 0.12, sh * 0.18);
+      roundRectPath(ctx, cssW / 2 - sw * 0.22, sy + sh + sh * 0.16, sw * 0.44, 7, 3);
+      ctx.fillStyle = fillChassisGrad(ctx, cssW / 2 - sw * 0.22, sy + sh, sw * 0.44, 7, colorObj);
+      ctx.fill();
+    }
+
+    // Outer bezel frame
+    roundRectPath(ctx, sx, sy, sw, sh, 6);
+    ctx.fillStyle = fillChassisGrad(ctx, sx, sy, sw, sh, colorObj);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.stroke();
+
+    const bezel = isTV ? 4 : 6;
+    roundRectPath(ctx, sx + bezel, sy + bezel, sw - bezel * 2, sh - bezel * 2 - (isTV ? 2 : 5), 3);
+    ctx.save();
+    ctx.clip();
+    drawWallpaper(ctx, sx + bezel, sy + bezel, sw - bezel * 2, sh - bezel * 2, brandColor, config.modelName, singleView);
+    if (isTV && !singleView) {
+      // Smart TV app tiles row
+      const tileW = sw * 0.13;
+      const tileH = sh * 0.16;
+      const colors = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b'];
+      for (let t = 0; t < 4; t++) {
+        roundRectPath(ctx, sx + sw * 0.18 + t * (tileW + 8), sy + sh * 0.68, tileW, tileH, 4);
+        ctx.fillStyle = colors[t];
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    if (!singleView) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(companyName || 'Nova') + (isTV ? ' • Smart TV' : ' • Монітор'), cssW / 2, sy + sh + 30);
+    }
+    ctx.restore();
+  }
+
+  function drawConsole(ctx, cssW, cssH, config, brandColor, companyName, logo, singleView) {
+    const colorObj = resolveBodyColor(config);
+    const ch = cssH * (singleView ? 0.78 : 0.66);
+    const cw = Math.min(cssW * 0.38, ch * 0.48);
+    const cx = cssW * (singleView ? 0.5 : 0.42) - cw / 2;
+    const cy = (cssH - ch) / 2 + (singleView ? 0 : 6);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.2)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+
+    // Console main body
+    roundRectPath(ctx, cx, cy, cw, ch, 9);
+    ctx.fillStyle = fillChassisGrad(ctx, cx, cy, cw, ch, colorObj);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.stroke();
+
+    // Glowing LED strip
+    ctx.fillStyle = brandColor || '#2563eb';
+    roundRectPath(ctx, cx + cw * 0.44, cy + 10, Math.max(3, cw * 0.1), ch - 20, 2);
+    ctx.fill();
+
+    if (window.PhoneTycoon.LogoRenderer && logo && cw >= 28) {
+      window.PhoneTycoon.LogoRenderer.drawLogo(ctx, cx + cw * 0.14, cy + 12, Math.min(20, cw * 0.25), logo, { engraved: true });
+    }
+
+    // Matching Gamepad beside console (in dual/large view)
+    if (!singleView) {
+      const gx = cx + cw + 22;
+      const gy = cy + ch * 0.55;
+      const gw = Math.min(86, cssW * 0.24);
+      const gh = gw * 0.58;
+      roundRectPath(ctx, gx, gy, gw, gh, gh * 0.45);
+      ctx.fillStyle = fillChassisGrad(ctx, gx, gy, gw, gh, colorObj);
+      ctx.fill();
+      ctx.strokeStyle = colorObj.darkHex;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Sticks & buttons
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(gx + gw * 0.28, gy + gh * 0.52, gh * 0.16, 0, Math.PI * 2);
+      ctx.arc(gx + gw * 0.72, gy + gh * 0.52, gh * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = brandColor || '#2563eb';
+      ctx.beginPath();
+      ctx.arc(gx + gw * 0.5, gy + gh * 0.36, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(companyName || 'Nova') + ' • Ігрова консоль', cssW / 2, cy + ch + 18);
+    }
+    ctx.restore();
+  }
+
+  function drawHeadset(ctx, cssW, cssH, config, brandColor, companyName, logo, singleView) {
+    const colorObj = resolveBodyColor(config);
+    const size = Math.min(cssW, cssH) * (singleView ? 0.8 : 0.7);
+    const cx = cssW / 2;
+    const cy = cssH / 2 + (singleView ? 4 : 8);
+    const r = size * 0.42;
+
+    ctx.save();
+    // Headband arch
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, Math.PI * 1.08, Math.PI * -0.08);
+    ctx.lineWidth = Math.max(6, size * 0.095);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = colorObj.hex;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, Math.PI * 1.15, Math.PI * -0.15);
+    ctx.lineWidth = Math.max(3, size * 0.04);
+    ctx.strokeStyle = brandColor || '#2563eb';
+    ctx.stroke();
+
+    // Left & Right earcups
+    const cupW = size * 0.22;
+    const cupH = size * 0.36;
+    const leftX = cx - r - cupW * 0.35;
+    const rightX = cx + r - cupW * 0.65;
+    const cupY = cy - cupH * 0.15;
+
+    // Cushions
+    ctx.fillStyle = '#1e293b';
+    roundRectPath(ctx, leftX + cupW * 0.45, cupY + 3, cupW * 0.6, cupH - 6, 8);
+    ctx.fill();
+    roundRectPath(ctx, rightX - cupW * 0.05, cupY + 3, cupW * 0.6, cupH - 6, 8);
+    ctx.fill();
+
+    // Outer cups
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+    ctx.shadowBlur = 10;
+    roundRectPath(ctx, leftX, cupY, cupW, cupH, 10);
+    ctx.fillStyle = fillChassisGrad(ctx, leftX, cupY, cupW, cupH, colorObj);
+    ctx.fill();
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    roundRectPath(ctx, rightX, cupY, cupW, cupH, 10);
+    ctx.fillStyle = fillChassisGrad(ctx, rightX, cupY, cupW, cupH, colorObj);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowColor = 'transparent';
+
+    if (!singleView) {
+      if (window.PhoneTycoon.LogoRenderer && logo) {
+        window.PhoneTycoon.LogoRenderer.drawLogo(ctx, rightX + cupW * 0.18, cupY + cupH * 0.34, cupW * 0.64, logo, { engraved: true });
+      }
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(companyName || 'Nova') + ' • Гарнітура', cssW / 2, cy + r * 0.95);
+    }
+    ctx.restore();
+  }
+
+  function drawMiniDevice(ctx, cx, cy, boxW, boxH, config, brandColor, companyName, logo) {
+    const devType = (config && config.deviceType) || 'phone';
+    ctx.save();
+    ctx.translate(cx - boxW / 2, cy - boxH / 2);
+    if (devType === 'phone') {
+      const mph = boxH;
+      const mpw = mph * 0.5;
+      drawBack(ctx, (boxW - mpw) / 2, 0, mpw, mph, config, companyName, 2, brandColor, null);
+    } else if (devType === 'tablet') {
+      const mph = boxH;
+      const mpw = mph * 0.74;
+      drawFront(ctx, (boxW - mpw) / 2, 0, mpw, mph, config, brandColor, 3);
+    } else if (devType === 'laptop') {
+      drawLaptop(ctx, boxW, boxH, config, brandColor, companyName, logo, true);
+    } else if (devType === 'pc') {
+      drawPC(ctx, boxW, boxH, config, brandColor, companyName, logo, true);
+    } else if (devType === 'monitor') {
+      drawDisplayDevice(ctx, boxW, boxH, config, brandColor, companyName, false, true);
+    } else if (devType === 'tv') {
+      drawDisplayDevice(ctx, boxW, boxH, config, brandColor, companyName, true, true);
+    } else if (devType === 'console') {
+      drawConsole(ctx, boxW, boxH, config, brandColor, companyName, logo, true);
+    } else if (devType === 'headset') {
+      drawHeadset(ctx, boxW, boxH, config, brandColor, companyName, logo, true);
+    }
+    ctx.restore();
+  }
+
   function drawPhone(canvas, config, options) {
     if (!canvas || !config) return;
     const opts = options || {};
@@ -408,6 +819,50 @@ window.PhoneTycoon.PhoneRenderer = (function () {
     const brandColor = opts.brandColor || '#2563eb';
     const companyName = opts.companyName || 'NovaPhone';
     const logo = opts.logo || (Engine && Engine.getState && Engine.getState() ? Engine.getState().logo : null);
+    const devType = config.deviceType || 'phone';
+
+    if (!opts.singleView) {
+      const seg = findById(DATA.SEGMENTS, config.segmentId);
+      const dt = findById(DATA.DEVICE_TYPES || [], devType);
+      const badgeTxt = (dt ? dt.name + ' • ' : '') + (seg ? seg.name : '');
+      ctx.fillStyle = '#e2e8f0';
+      const pillW = Math.min(cssW - 20, Math.max(110, badgeTxt.length * 6.8 + 20));
+      roundRectPath(ctx, cssW / 2 - pillW / 2, 4, pillW, 18, 9);
+      ctx.fill();
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '700 10.5px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(badgeTxt.toUpperCase(), cssW / 2, 16.5);
+    }
+
+    if (devType === 'tablet') {
+      drawTablet(ctx, cssW, cssH, config, brandColor, companyName, bodyTier, screenTier, logo, opts.singleView);
+      return;
+    }
+    if (devType === 'laptop') {
+      drawLaptop(ctx, cssW, cssH, config, brandColor, companyName, logo, opts.singleView);
+      return;
+    }
+    if (devType === 'pc') {
+      drawPC(ctx, cssW, cssH, config, brandColor, companyName, logo, opts.singleView);
+      return;
+    }
+    if (devType === 'monitor') {
+      drawDisplayDevice(ctx, cssW, cssH, config, brandColor, companyName, false, opts.singleView);
+      return;
+    }
+    if (devType === 'tv') {
+      drawDisplayDevice(ctx, cssW, cssH, config, brandColor, companyName, true, opts.singleView);
+      return;
+    }
+    if (devType === 'console') {
+      drawConsole(ctx, cssW, cssH, config, brandColor, companyName, logo, opts.singleView);
+      return;
+    }
+    if (devType === 'headset') {
+      drawHeadset(ctx, cssW, cssH, config, brandColor, companyName, logo, opts.singleView);
+      return;
+    }
 
     if (opts.singleView) {
       const ph = cssH * 0.88;
@@ -416,18 +871,6 @@ window.PhoneTycoon.PhoneRenderer = (function () {
       const py = (cssH - ph) / 2;
       drawFront(ctx, px, py, pw, ph, config, brandColor, screenTier);
       return;
-    }
-
-    // Dual view: Category pill + Front on left, Back on right
-    const seg = findById(DATA.SEGMENTS, config.segmentId);
-    if (seg) {
-      ctx.fillStyle = '#e2e8f0';
-      roundRectPath(ctx, cssW / 2 - 54, 4, 108, 18, 9);
-      ctx.fill();
-      ctx.fillStyle = '#1e293b';
-      ctx.font = '700 10.5px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(seg.name.toUpperCase(), cssW / 2, 16.5);
     }
 
     const maxPhoneH = cssH * 0.72;
@@ -458,6 +901,7 @@ window.PhoneTycoon.PhoneRenderer = (function () {
 
   return {
     drawPhone: drawPhone,
+    drawMiniDevice: drawMiniDevice,
     resolveBodyColor: resolveBodyColor
   };
 })();

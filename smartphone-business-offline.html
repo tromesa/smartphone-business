@@ -1855,6 +1855,17 @@ input[type="color"] {
   border-radius: 6px;
 }
 
+.device-type-pill.locked {
+  border-style: dashed;
+  background: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.device-type-pill.locked:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
 .toast-container {
   position: fixed;
   right: 16px;
@@ -2022,7 +2033,7 @@ input[type="color"] {
 
         <div class="stage-toolbar">
           <button id="btn-create-phone" class="btn btn-primary btn-lg">
-            <span>+ Створити смартфон</span>
+            <span>+ Створити пристрій</span>
           </button>
           <button id="btn-office-upgrade" class="btn btn-secondary">
             🏢 <span id="btn-office-text">Покращити офіс</span>
@@ -2148,8 +2159,8 @@ input[type="color"] {
     <div class="modal modal-xl">
       <div class="modal-header">
         <div>
-          <h2>Конструктор смартфона</h2>
-          <p class="muted-text">Оберіть дизайн, комплектуючі, функції та ціну нової моделі</p>
+          <h2>Конструктор пристрою</h2>
+          <p class="muted-text">Оберіть тип техніки, дизайн, комплектуючі, коробку та ціну</p>
         </div>
         <button id="btn-close-creator" class="close-btn" aria-label="Закрити">✕</button>
       </div>
@@ -2157,7 +2168,7 @@ input[type="color"] {
         <!-- Left Preview -->
         <div class="creator-preview-col">
           <div class="preview-toggle-row">
-            <button type="button" id="btn-prev-phone" class="chip-btn active">📱 Смартфон</button>
+            <button type="button" id="btn-prev-phone" class="chip-btn active">📱 Пристрій</button>
             <button type="button" id="btn-prev-box" class="chip-btn">📦 Коробка</button>
           </div>
           <div class="preview-canvas-wrap">
@@ -2206,6 +2217,11 @@ input[type="color"] {
 
         <!-- Right Controls -->
         <div class="creator-form-col">
+          <div class="form-group">
+            <label>Тип технології / пристрою</label>
+            <div id="cr-device-types" class="pill-grid"></div>
+          </div>
+
           <div class="form-row-inline">
             <div class="form-group flex-1">
               <label for="cr-model-name">Назва моделі</label>
@@ -2238,7 +2254,7 @@ input[type="color"] {
                 <input type="color" id="cr-custom-color2" class="hidden" value="#7c3aed" title="Другий колір градієнта">
               </div>
             </div>
-            <div class="form-group">
+            <div class="form-group" id="cr-camera-layout-group">
               <label>Блок камер</label>
               <div id="cr-camera-layouts" class="chip-row"></div>
             </div>
@@ -2263,13 +2279,13 @@ input[type="color"] {
             <div class="form-group">
               <div class="price-input-row">
                 <label for="cr-price-input">Роздрібна ціна ($):</label>
-                <input type="number" id="cr-price-input" min="50" max="5000" step="1" value="190">
+                <input type="number" id="cr-price-input" min="50" max="12000" step="1" value="190">
               </div>
               <input type="range" id="cr-price-slider" min="50" max="2000" step="10" value="190">
               <div class="range-labels">
                 <span>$50</span>
                 <span id="cr-ideal-range">Оптимум: $150–$260</span>
-                <span>$2000+</span>
+                <span id="cr-slider-max-label">$2000+</span>
               </div>
             </div>
             <div class="form-group">
@@ -2300,7 +2316,7 @@ input[type="color"] {
       <div class="modal-body release-layout">
         <div class="release-left">
           <div class="preview-toggle-row">
-            <button type="button" id="btn-rel-phone" class="chip-btn active">📱 Смартфон</button>
+            <button type="button" id="btn-rel-phone" class="chip-btn active">📱 Пристрій</button>
             <button type="button" id="btn-rel-box" class="chip-btn">📦 Коробка</button>
           </div>
           <canvas id="releasePhoneCanvas"></canvas>
@@ -3422,9 +3438,148 @@ window.PhoneTycoon.DATA = {
   ],
 
   BOX_COVERS: [
-    { id: 'phone', name: 'Силует смартфона' },
+    { id: 'phone', name: 'Силует пристрою' },
     { id: 'logo', name: 'Великий логотип' },
     { id: 'text', name: 'Мінімал-текст' }
+  ],
+
+  DEVICE_TYPES: [
+    {
+      id: 'phone',
+      name: 'Смартфон',
+      icon: '📱',
+      coverLabel: 'SMARTPHONE',
+      unlockedByDefault: true,
+      rpCost: 0,
+      unlockCash: 0,
+      unitCostMult: 1.0,
+      priceMult: 1.0,
+      devCostMult: 1.0,
+      devWeeksMult: 1.0,
+      demandMult: 1.0,
+      hasCameraLayout: true,
+      desc: 'Класичні мобільні телефони для масового ринку.',
+      prefixes: ['One', 'Air', 'Pulse', 'Edge', 'Spark', 'Core', 'Aura', 'Prime']
+    },
+    {
+      id: 'tablet',
+      name: 'Планшет',
+      icon: '📲',
+      coverLabel: 'TABLET',
+      unlockedByDefault: false,
+      rpCost: 15,
+      unlockCash: 4000,
+      unitCostMult: 1.35,
+      priceMult: 1.4,
+      devCostMult: 1.15,
+      devWeeksMult: 1.1,
+      demandMult: 0.72,
+      hasCameraLayout: true,
+      desc: 'Великі сенсорні планшети для роботи, навчання та мультимедіа.',
+      prefixes: ['Pad', 'Tab', 'Slate', 'Canvas', 'NotePad']
+    },
+    {
+      id: 'headset',
+      name: 'Гарнітура',
+      icon: '🎧',
+      coverLabel: 'HEADSET',
+      unlockedByDefault: false,
+      rpCost: 15,
+      unlockCash: 4500,
+      unitCostMult: 0.7,
+      priceMult: 0.78,
+      devCostMult: 0.85,
+      devWeeksMult: 0.85,
+      demandMult: 1.15,
+      hasCameraLayout: false,
+      desc: 'Бездротові навушники й ігрові гарнітури з об’ємним звуком.',
+      prefixes: ['Pods', 'Sound', 'Wave', 'Pulse Audio', 'AirMax']
+    },
+    {
+      id: 'monitor',
+      name: 'Монітор',
+      icon: '🖵',
+      coverLabel: 'MONITOR',
+      unlockedByDefault: false,
+      rpCost: 20,
+      unlockCash: 6000,
+      unitCostMult: 1.45,
+      priceMult: 1.5,
+      devCostMult: 1.1,
+      devWeeksMult: 1.05,
+      demandMult: 0.65,
+      hasCameraLayout: false,
+      desc: 'Професійні та ігрові дисплеї з високою частотою оновлення.',
+      prefixes: ['View', 'Vision', 'Display', 'UltraWide', 'Screen']
+    },
+    {
+      id: 'laptop',
+      name: 'Ноутбук',
+      icon: '💻',
+      coverLabel: 'LAPTOP',
+      unlockedByDefault: false,
+      rpCost: 25,
+      unlockCash: 8000,
+      unitCostMult: 2.35,
+      priceMult: 2.5,
+      devCostMult: 1.45,
+      devWeeksMult: 1.35,
+      demandMult: 0.62,
+      hasCameraLayout: false,
+      desc: 'Тонкі ультрабуки й потужні ігрові ноутбуки.',
+      prefixes: ['Book', 'AirBook', 'Blade', 'ThinkPro', 'ZenBook']
+    },
+    {
+      id: 'pc',
+      name: 'Комп’ютер',
+      icon: '🖥️',
+      coverLabel: 'DESKTOP PC',
+      unlockedByDefault: false,
+      rpCost: 30,
+      unlockCash: 10000,
+      unitCostMult: 2.6,
+      priceMult: 2.8,
+      devCostMult: 1.5,
+      devWeeksMult: 1.4,
+      demandMult: 0.52,
+      hasCameraLayout: false,
+      desc: 'Високопродуктивні настільні ПК та робочі станції.',
+      prefixes: ['Station', 'Tower', 'Rig', 'CorePC', 'WorkPro']
+    },
+    {
+      id: 'tv',
+      name: 'Телевізор',
+      icon: '📺',
+      coverLabel: 'SMART TV',
+      unlockedByDefault: false,
+      rpCost: 35,
+      unlockCash: 12000,
+      unitCostMult: 2.2,
+      priceMult: 2.35,
+      devCostMult: 1.35,
+      devWeeksMult: 1.25,
+      demandMult: 0.55,
+      hasCameraLayout: false,
+      desc: 'Великі 4K/8K Smart-телевізори для вітальні.',
+      prefixes: ['Cinema TV', 'SmartTV', 'Vision OLED', 'HomeTV', 'Frame']
+    },
+    {
+      id: 'console',
+      name: 'Консоль',
+      icon: '🎮',
+      coverLabel: 'CONSOLE',
+      unlockedByDefault: false,
+      rpCost: 45,
+      unlockCash: 18000,
+      unitCostMult: 1.75,
+      priceMult: 1.85,
+      devCostMult: 1.6,
+      devWeeksMult: 1.45,
+      demandMult: 0.7,
+      hasCameraLayout: false,
+      desc: 'Домашні та портативні ігрові консолі нового покоління.',
+      prefixes: ['PlayBox', 'GameCore', 'NovaStation', 'SwitchX', 'Arcade']
+    }
   ],
 
   BOX_COLORS: [
@@ -3893,11 +4048,13 @@ window.PhoneTycoon.BoxRenderer = (function () {
     const fgText = light ? '#0f172a' : '#ffffff';
     const mutedText = light ? '#475569' : 'rgba(255,255,255,0.72)';
 
-    // Box geometry
+    // Box geometry adapted to device type
+    const devType = phoneConfig.deviceType || 'phone';
+    const isWideBox = (devType === 'tv' || devType === 'monitor' || devType === 'laptop' || devType === 'console');
     const depthX = style === 'luxury' ? 24 : style === 'eco' ? 12 : 18;
     const depthY = style === 'luxury' ? 14 : style === 'eco' ? 7 : 10;
-    const boxH = Math.min(cssH * 0.72, 200);
-    const boxW = Math.min(cssW * 0.56, boxH * 0.62);
+    const boxH = isWideBox ? Math.min(cssH * 0.56, 150) : Math.min(cssH * 0.72, 200);
+    const boxW = isWideBox ? Math.min(cssW * 0.72, boxH * 1.25) : Math.min(cssW * 0.56, boxH * 0.66);
     const bx = (cssW - boxW - depthX) / 2;
     const by = (cssH - boxH - 22) / 2 + depthY * 0.4;
 
@@ -4007,12 +4164,19 @@ window.PhoneTycoon.BoxRenderer = (function () {
     // Center cover artwork
     const centerX = bx + boxW / 2;
     const centerY = by + boxH * 0.51;
+    const devTypeObj = (DATA.DEVICE_TYPES || []).find(function (d) { return d.id === devType; });
+    const coverLabel = devTypeObj ? devTypeObj.coverLabel : 'SMARTPHONE';
     if (cover === 'phone') {
-      const mph = boxH * 0.5;
-      const mpw = mph * 0.5;
-      drawMiniPhoneSilhouette(ctx, centerX, centerY - 4, mpw, mph, phoneConfig);
+      const PhoneRenderer = window.PhoneTycoon.PhoneRenderer;
+      if (PhoneRenderer && PhoneRenderer.drawMiniDevice) {
+        PhoneRenderer.drawMiniDevice(ctx, centerX, centerY - 2, boxW * 0.74, boxH * 0.5, phoneConfig, accent, companyName, opts.logo);
+      } else {
+        const mph = boxH * 0.5;
+        const mpw = mph * 0.5;
+        drawMiniPhoneSilhouette(ctx, centerX, centerY - 4, mpw, mph, phoneConfig);
+      }
     } else if (cover === 'logo') {
-      const lSize = Math.min(boxW * 0.52, 56);
+      const lSize = Math.min(boxW * 0.48, boxH * 0.42, 56);
       if (LogoRenderer && opts.logo) {
         LogoRenderer.drawLogo(ctx, centerX - lSize / 2, centerY - lSize / 2 - 4, lSize, opts.logo, {});
       }
@@ -4026,7 +4190,7 @@ window.PhoneTycoon.BoxRenderer = (function () {
       ctx.fillText(String(phoneConfig.modelName || 'Nova').slice(0, 14), centerX, centerY + 2);
       ctx.fillStyle = mutedText;
       ctx.font = '600 9px "Segoe UI", sans-serif';
-      ctx.fillText('SMARTPHONE', centerX, centerY + 16);
+      ctx.fillText(coverLabel, centerX, centerY + 16);
     }
 
     // Bottom model name on lid (unless text cover already placed it prominently)
@@ -4444,6 +4608,417 @@ window.PhoneTycoon.PhoneRenderer = (function () {
     ctx.restore();
   }
 
+  function fillChassisGrad(ctx, x, y, w, h, colorObj) {
+    const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+    if (colorObj.gradientHex) {
+      grad.addColorStop(0, colorObj.hex);
+      grad.addColorStop(1, colorObj.gradientHex);
+    } else {
+      grad.addColorStop(0, colorObj.highlightHex);
+      grad.addColorStop(0.45, colorObj.hex);
+      grad.addColorStop(1, colorObj.darkHex);
+    }
+    return grad;
+  }
+
+  function drawWallpaper(ctx, sx, sy, sw, sh, brandColor, modelName, small) {
+    const bgGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh);
+    bgGrad.addColorStop(0, brandColor || '#2563eb');
+    bgGrad.addColorStop(0.55, '#1e293b');
+    bgGrad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(sx, sy, sw, sh);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.beginPath();
+    ctx.arc(sx + sw * 0.78, sy + sh * 0.28, Math.min(sw, sh) * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!small && sw >= 42) {
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.font = '700 ' + Math.max(9, Math.round(Math.min(sw, sh) * 0.16)) + 'px "Segoe UI", sans-serif';
+      ctx.fillText(String(modelName || 'Nova').slice(0, 14), sx + sw / 2, sy + sh * 0.54);
+    }
+  }
+
+  function drawTablet(ctx, cssW, cssH, config, brandColor, companyName, bodyTier, screenTier, logo, singleView) {
+    if (singleView) {
+      const ph = cssH * 0.86;
+      const pw = Math.min(cssW * 0.88, ph * 0.74);
+      drawFront(ctx, (cssW - pw) / 2, (cssH - ph) / 2, pw, ph, config, brandColor, screenTier);
+      return;
+    }
+    const maxH = cssH * 0.68;
+    let pw = maxH * 0.74;
+    let ph = maxH;
+    const gap = Math.max(12, cssW * 0.05);
+    if (pw * 2 + gap > cssW * 0.92) {
+      pw = (cssW * 0.92 - gap) / 2;
+      ph = pw / 0.74;
+    }
+    const sx = (cssW - (pw * 2 + gap)) / 2;
+    const sy = (cssH - ph) / 2 + 6;
+    drawFront(ctx, sx, sy, pw, ph, config, brandColor, screenTier);
+    drawBack(ctx, sx + pw + gap, sy, pw, ph, config, companyName, bodyTier, brandColor, logo);
+    ctx.fillStyle = '#64748b';
+    ctx.font = '600 11px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Спереду', sx + pw / 2, sy + ph + 15);
+    ctx.fillText('Ззаду', sx + pw + gap + pw / 2, sy + ph + 15);
+  }
+
+  function drawLaptop(ctx, cssW, cssH, config, brandColor, companyName, logo, singleView) {
+    const colorObj = resolveBodyColor(config);
+    const scale = singleView ? 0.9 : 0.82;
+    const scrW = Math.min(cssW * 0.76 * scale, cssH * 0.84);
+    const scrH = scrW * 0.62;
+    const baseW = scrW * 1.14;
+    const baseH = Math.max(10, scrH * 0.16);
+    const sx = (cssW - scrW) / 2;
+    const sy = (cssH - scrH - baseH) / 2 + (singleView ? 0 : 8);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+
+    // Lid outer shell
+    roundRectPath(ctx, sx, sy, scrW, scrH, 8);
+    ctx.fillStyle = fillChassisGrad(ctx, sx, sy, scrW, scrH, colorObj);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.stroke();
+
+    // Inner display
+    const pad = Math.max(4, scrW * 0.04);
+    roundRectPath(ctx, sx + pad, sy + pad, scrW - pad * 2, scrH - pad * 2, 4);
+    ctx.fillStyle = '#0b101b';
+    ctx.fill();
+    ctx.save();
+    roundRectPath(ctx, sx + pad + 2, sy + pad + 2, scrW - pad * 2 - 4, scrH - pad * 2 - 4, 3);
+    ctx.clip();
+    drawWallpaper(ctx, sx + pad + 2, sy + pad + 2, scrW - pad * 2 - 4, scrH - pad * 2 - 4, brandColor, config.modelName, singleView);
+    ctx.restore();
+
+    // Keyboard deck base
+    const bx = (cssW - baseW) / 2;
+    const by = sy + scrH - 1;
+    ctx.beginPath();
+    ctx.moveTo(sx, by);
+    ctx.lineTo(sx + scrW, by);
+    ctx.lineTo(bx + baseW, by + baseH);
+    ctx.lineTo(bx, by + baseH);
+    ctx.closePath();
+    ctx.fillStyle = fillChassisGrad(ctx, bx, by, baseW, baseH, colorObj);
+    ctx.fill();
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Front lip notch
+    ctx.fillStyle = '#475569';
+    roundRectPath(ctx, cssW / 2 - baseW * 0.1, by + baseH - 4, baseW * 0.2, 3, 1.5);
+    ctx.fill();
+
+    if (!singleView) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(companyName || 'Nova').slice(0, 16) + ' • Ноутбук', cssW / 2, by + baseH + 16);
+    }
+    ctx.restore();
+  }
+
+  function drawPC(ctx, cssW, cssH, config, brandColor, companyName, logo, singleView) {
+    const colorObj = resolveBodyColor(config);
+    const th = cssH * (singleView ? 0.84 : 0.72);
+    const tw = Math.min(cssW * 0.6, th * 0.56);
+    const tx = (cssW - tw) / 2;
+    const ty = (cssH - th) / 2 + (singleView ? 0 : 6);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.2)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+
+    // Tower chassis
+    roundRectPath(ctx, tx, ty, tw, th, 8);
+    ctx.fillStyle = fillChassisGrad(ctx, tx, ty, tw, th, colorObj);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.stroke();
+
+    // Tempered glass side panel
+    const gx = tx + tw * 0.14;
+    const gy = ty + th * 0.1;
+    const gw = tw * 0.72;
+    const gh = th * 0.74;
+    roundRectPath(ctx, gx, gy, gw, gh, 5);
+    ctx.fillStyle = '#0f172a';
+    ctx.fill();
+
+    // RGB fans inside glass
+    const fanR = Math.max(4, gw * 0.16);
+    for (let f = 0; f < 2; f++) {
+      const fx = gx + gw * 0.34;
+      const fy = gy + gh * (0.28 + f * 0.34);
+      ctx.beginPath();
+      ctx.arc(fx, fy, fanR, 0, Math.PI * 2);
+      ctx.strokeStyle = brandColor || '#2563eb';
+      ctx.lineWidth = Math.max(1.5, fanR * 0.25);
+      ctx.stroke();
+    }
+    // GPU bar
+    ctx.fillStyle = brandColor || '#2563eb';
+    roundRectPath(ctx, gx + gw * 0.15, gy + gh * 0.76, gw * 0.7, Math.max(3, gh * 0.06), 2);
+    ctx.fill();
+
+    // Front logo / power LED
+    if (!singleView && window.PhoneTycoon.LogoRenderer && logo) {
+      window.PhoneTycoon.LogoRenderer.drawLogo(ctx, tx + tw / 2 - 11, ty + th * 0.87, 22, logo, {});
+    }
+
+    // Feet
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(tx + tw * 0.12, ty + th, tw * 0.16, 4);
+    ctx.fillRect(tx + tw * 0.72, ty + th, tw * 0.16, 4);
+
+    if (!singleView) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(companyName || 'Nova') + ' • Настільний ПК', cssW / 2, ty + th + 18);
+    }
+    ctx.restore();
+  }
+
+  function drawDisplayDevice(ctx, cssW, cssH, config, brandColor, companyName, isTV, singleView) {
+    const colorObj = resolveBodyColor(config);
+    const ratio = isTV ? 0.57 : 0.6;
+    const maxW = cssW * (singleView ? 0.86 : 0.82);
+    let sw = maxW;
+    let sh = sw * ratio;
+    const maxH = cssH * (singleView ? 0.72 : 0.62);
+    if (sh > maxH) {
+      sh = maxH;
+      sw = sh / ratio;
+    }
+    const sx = (cssW - sw) / 2;
+    const sy = (cssH - sh) / 2 - (singleView ? 4 : 0);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+
+    // Stand
+    if (isTV) {
+      ctx.fillStyle = colorObj.darkHex;
+      ctx.fillRect(sx + sw * 0.16, sy + sh, 4, 12);
+      ctx.fillRect(sx + sw * 0.84 - 4, sy + sh, 4, 12);
+    } else {
+      ctx.fillStyle = colorObj.darkHex;
+      ctx.fillRect(cssW / 2 - sw * 0.06, sy + sh, sw * 0.12, sh * 0.18);
+      roundRectPath(ctx, cssW / 2 - sw * 0.22, sy + sh + sh * 0.16, sw * 0.44, 7, 3);
+      ctx.fillStyle = fillChassisGrad(ctx, cssW / 2 - sw * 0.22, sy + sh, sw * 0.44, 7, colorObj);
+      ctx.fill();
+    }
+
+    // Outer bezel frame
+    roundRectPath(ctx, sx, sy, sw, sh, 6);
+    ctx.fillStyle = fillChassisGrad(ctx, sx, sy, sw, sh, colorObj);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.stroke();
+
+    const bezel = isTV ? 4 : 6;
+    roundRectPath(ctx, sx + bezel, sy + bezel, sw - bezel * 2, sh - bezel * 2 - (isTV ? 2 : 5), 3);
+    ctx.save();
+    ctx.clip();
+    drawWallpaper(ctx, sx + bezel, sy + bezel, sw - bezel * 2, sh - bezel * 2, brandColor, config.modelName, singleView);
+    if (isTV && !singleView) {
+      // Smart TV app tiles row
+      const tileW = sw * 0.13;
+      const tileH = sh * 0.16;
+      const colors = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b'];
+      for (let t = 0; t < 4; t++) {
+        roundRectPath(ctx, sx + sw * 0.18 + t * (tileW + 8), sy + sh * 0.68, tileW, tileH, 4);
+        ctx.fillStyle = colors[t];
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    if (!singleView) {
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(companyName || 'Nova') + (isTV ? ' • Smart TV' : ' • Монітор'), cssW / 2, sy + sh + 30);
+    }
+    ctx.restore();
+  }
+
+  function drawConsole(ctx, cssW, cssH, config, brandColor, companyName, logo, singleView) {
+    const colorObj = resolveBodyColor(config);
+    const ch = cssH * (singleView ? 0.78 : 0.66);
+    const cw = Math.min(cssW * 0.38, ch * 0.48);
+    const cx = cssW * (singleView ? 0.5 : 0.42) - cw / 2;
+    const cy = (cssH - ch) / 2 + (singleView ? 0 : 6);
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.2)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+
+    // Console main body
+    roundRectPath(ctx, cx, cy, cw, ch, 9);
+    ctx.fillStyle = fillChassisGrad(ctx, cx, cy, cw, ch, colorObj);
+    ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.stroke();
+
+    // Glowing LED strip
+    ctx.fillStyle = brandColor || '#2563eb';
+    roundRectPath(ctx, cx + cw * 0.44, cy + 10, Math.max(3, cw * 0.1), ch - 20, 2);
+    ctx.fill();
+
+    if (window.PhoneTycoon.LogoRenderer && logo && cw >= 28) {
+      window.PhoneTycoon.LogoRenderer.drawLogo(ctx, cx + cw * 0.14, cy + 12, Math.min(20, cw * 0.25), logo, { engraved: true });
+    }
+
+    // Matching Gamepad beside console (in dual/large view)
+    if (!singleView) {
+      const gx = cx + cw + 22;
+      const gy = cy + ch * 0.55;
+      const gw = Math.min(86, cssW * 0.24);
+      const gh = gw * 0.58;
+      roundRectPath(ctx, gx, gy, gw, gh, gh * 0.45);
+      ctx.fillStyle = fillChassisGrad(ctx, gx, gy, gw, gh, colorObj);
+      ctx.fill();
+      ctx.strokeStyle = colorObj.darkHex;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // Sticks & buttons
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(gx + gw * 0.28, gy + gh * 0.52, gh * 0.16, 0, Math.PI * 2);
+      ctx.arc(gx + gw * 0.72, gy + gh * 0.52, gh * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = brandColor || '#2563eb';
+      ctx.beginPath();
+      ctx.arc(gx + gw * 0.5, gy + gh * 0.36, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(companyName || 'Nova') + ' • Ігрова консоль', cssW / 2, cy + ch + 18);
+    }
+    ctx.restore();
+  }
+
+  function drawHeadset(ctx, cssW, cssH, config, brandColor, companyName, logo, singleView) {
+    const colorObj = resolveBodyColor(config);
+    const size = Math.min(cssW, cssH) * (singleView ? 0.8 : 0.7);
+    const cx = cssW / 2;
+    const cy = cssH / 2 + (singleView ? 4 : 8);
+    const r = size * 0.42;
+
+    ctx.save();
+    // Headband arch
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, Math.PI * 1.08, Math.PI * -0.08);
+    ctx.lineWidth = Math.max(6, size * 0.095);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = colorObj.hex;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, Math.PI * 1.15, Math.PI * -0.15);
+    ctx.lineWidth = Math.max(3, size * 0.04);
+    ctx.strokeStyle = brandColor || '#2563eb';
+    ctx.stroke();
+
+    // Left & Right earcups
+    const cupW = size * 0.22;
+    const cupH = size * 0.36;
+    const leftX = cx - r - cupW * 0.35;
+    const rightX = cx + r - cupW * 0.65;
+    const cupY = cy - cupH * 0.15;
+
+    // Cushions
+    ctx.fillStyle = '#1e293b';
+    roundRectPath(ctx, leftX + cupW * 0.45, cupY + 3, cupW * 0.6, cupH - 6, 8);
+    ctx.fill();
+    roundRectPath(ctx, rightX - cupW * 0.05, cupY + 3, cupW * 0.6, cupH - 6, 8);
+    ctx.fill();
+
+    // Outer cups
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.18)';
+    ctx.shadowBlur = 10;
+    roundRectPath(ctx, leftX, cupY, cupW, cupH, 10);
+    ctx.fillStyle = fillChassisGrad(ctx, leftX, cupY, cupW, cupH, colorObj);
+    ctx.fill();
+    ctx.strokeStyle = colorObj.darkHex;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    roundRectPath(ctx, rightX, cupY, cupW, cupH, 10);
+    ctx.fillStyle = fillChassisGrad(ctx, rightX, cupY, cupW, cupH, colorObj);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowColor = 'transparent';
+
+    if (!singleView) {
+      if (window.PhoneTycoon.LogoRenderer && logo) {
+        window.PhoneTycoon.LogoRenderer.drawLogo(ctx, rightX + cupW * 0.18, cupY + cupH * 0.34, cupW * 0.64, logo, { engraved: true });
+      }
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 11px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(companyName || 'Nova') + ' • Гарнітура', cssW / 2, cy + r * 0.95);
+    }
+    ctx.restore();
+  }
+
+  function drawMiniDevice(ctx, cx, cy, boxW, boxH, config, brandColor, companyName, logo) {
+    const devType = (config && config.deviceType) || 'phone';
+    ctx.save();
+    ctx.translate(cx - boxW / 2, cy - boxH / 2);
+    if (devType === 'phone') {
+      const mph = boxH;
+      const mpw = mph * 0.5;
+      drawBack(ctx, (boxW - mpw) / 2, 0, mpw, mph, config, companyName, 2, brandColor, null);
+    } else if (devType === 'tablet') {
+      const mph = boxH;
+      const mpw = mph * 0.74;
+      drawFront(ctx, (boxW - mpw) / 2, 0, mpw, mph, config, brandColor, 3);
+    } else if (devType === 'laptop') {
+      drawLaptop(ctx, boxW, boxH, config, brandColor, companyName, logo, true);
+    } else if (devType === 'pc') {
+      drawPC(ctx, boxW, boxH, config, brandColor, companyName, logo, true);
+    } else if (devType === 'monitor') {
+      drawDisplayDevice(ctx, boxW, boxH, config, brandColor, companyName, false, true);
+    } else if (devType === 'tv') {
+      drawDisplayDevice(ctx, boxW, boxH, config, brandColor, companyName, true, true);
+    } else if (devType === 'console') {
+      drawConsole(ctx, boxW, boxH, config, brandColor, companyName, logo, true);
+    } else if (devType === 'headset') {
+      drawHeadset(ctx, boxW, boxH, config, brandColor, companyName, logo, true);
+    }
+    ctx.restore();
+  }
+
   function drawPhone(canvas, config, options) {
     if (!canvas || !config) return;
     const opts = options || {};
@@ -4470,6 +5045,50 @@ window.PhoneTycoon.PhoneRenderer = (function () {
     const brandColor = opts.brandColor || '#2563eb';
     const companyName = opts.companyName || 'NovaPhone';
     const logo = opts.logo || (Engine && Engine.getState && Engine.getState() ? Engine.getState().logo : null);
+    const devType = config.deviceType || 'phone';
+
+    if (!opts.singleView) {
+      const seg = findById(DATA.SEGMENTS, config.segmentId);
+      const dt = findById(DATA.DEVICE_TYPES || [], devType);
+      const badgeTxt = (dt ? dt.name + ' • ' : '') + (seg ? seg.name : '');
+      ctx.fillStyle = '#e2e8f0';
+      const pillW = Math.min(cssW - 20, Math.max(110, badgeTxt.length * 6.8 + 20));
+      roundRectPath(ctx, cssW / 2 - pillW / 2, 4, pillW, 18, 9);
+      ctx.fill();
+      ctx.fillStyle = '#1e293b';
+      ctx.font = '700 10.5px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(badgeTxt.toUpperCase(), cssW / 2, 16.5);
+    }
+
+    if (devType === 'tablet') {
+      drawTablet(ctx, cssW, cssH, config, brandColor, companyName, bodyTier, screenTier, logo, opts.singleView);
+      return;
+    }
+    if (devType === 'laptop') {
+      drawLaptop(ctx, cssW, cssH, config, brandColor, companyName, logo, opts.singleView);
+      return;
+    }
+    if (devType === 'pc') {
+      drawPC(ctx, cssW, cssH, config, brandColor, companyName, logo, opts.singleView);
+      return;
+    }
+    if (devType === 'monitor') {
+      drawDisplayDevice(ctx, cssW, cssH, config, brandColor, companyName, false, opts.singleView);
+      return;
+    }
+    if (devType === 'tv') {
+      drawDisplayDevice(ctx, cssW, cssH, config, brandColor, companyName, true, opts.singleView);
+      return;
+    }
+    if (devType === 'console') {
+      drawConsole(ctx, cssW, cssH, config, brandColor, companyName, logo, opts.singleView);
+      return;
+    }
+    if (devType === 'headset') {
+      drawHeadset(ctx, cssW, cssH, config, brandColor, companyName, logo, opts.singleView);
+      return;
+    }
 
     if (opts.singleView) {
       const ph = cssH * 0.88;
@@ -4478,18 +5097,6 @@ window.PhoneTycoon.PhoneRenderer = (function () {
       const py = (cssH - ph) / 2;
       drawFront(ctx, px, py, pw, ph, config, brandColor, screenTier);
       return;
-    }
-
-    // Dual view: Category pill + Front on left, Back on right
-    const seg = findById(DATA.SEGMENTS, config.segmentId);
-    if (seg) {
-      ctx.fillStyle = '#e2e8f0';
-      roundRectPath(ctx, cssW / 2 - 54, 4, 108, 18, 9);
-      ctx.fill();
-      ctx.fillStyle = '#1e293b';
-      ctx.font = '700 10.5px "Segoe UI", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(seg.name.toUpperCase(), cssW / 2, 16.5);
     }
 
     const maxPhoneH = cssH * 0.72;
@@ -4520,6 +5127,7 @@ window.PhoneTycoon.PhoneRenderer = (function () {
 
   return {
     drawPhone: drawPhone,
+    drawMiniDevice: drawMiniDevice,
     resolveBodyColor: resolveBodyColor
   };
 })();
@@ -5420,6 +6028,12 @@ window.PhoneTycoon.Engine = (function () {
     };
   }
 
+  function getDeviceType(id) {
+    return findById(DATA.DEVICE_TYPES || [], id) || (DATA.DEVICE_TYPES && DATA.DEVICE_TYPES[0]) || {
+      id: 'phone', name: 'Смартфон', icon: '📱', unitCostMult: 1, priceMult: 1, devCostMult: 1, devWeeksMult: 1, demandMult: 1, hasCameraLayout: true
+    };
+  }
+
   function createInitialState(companyName, brandColor, logoObj) {
     const cleanCompany = String(companyName == null ? '' : companyName).trim().slice(0, 32) || 'NovaPhone';
     const initialLogo = logoObj ? JSON.parse(JSON.stringify(logoObj)) : getDefaultLogo(brandColor);
@@ -5432,6 +6046,7 @@ window.PhoneTycoon.Engine = (function () {
       logo: initialLogo,
       customLogos: customLogos,
       customBoxes: [],
+      unlockedDeviceTypes: ['phone'],
       cash: 25000,
       debt: 0,
       rp: 10,
@@ -5489,6 +6104,7 @@ window.PhoneTycoon.Engine = (function () {
 
   function calcConfigEconomics(config) {
     const seg = findById(DATA.SEGMENTS, config.segmentId) || DATA.SEGMENTS[0];
+    const devType = getDeviceType(config.deviceType);
     const body = getComponent('body', config.bodyId) || DATA.COMPONENTS.body[0];
     const screen = getComponent('screen', config.screenId) || DATA.COMPONENTS.screen[0];
     const cpu = getComponent('cpu', config.cpuId) || DATA.COMPONENTS.cpu[0];
@@ -5510,8 +6126,9 @@ window.PhoneTycoon.Engine = (function () {
       }
     }
 
-    devCost = Math.round((devCost * (seg.devCostMult || 1)) / 50) * 50;
-    baseWeeks = baseWeeks * (seg.devWeeksMult || 1);
+    unitCost = Math.round(unitCost * (devType.unitCostMult || 1));
+    devCost = Math.round((devCost * (seg.devCostMult || 1) * (devType.devCostMult || 1)) / 50) * 50;
+    baseWeeks = baseWeeks * (seg.devWeeksMult || 1) * (devType.devWeeksMult || 1);
 
     const boxEcon = calcBoxEconomics(config.box, config.segmentId);
     unitCost += boxEcon.unitCost;
@@ -5655,6 +6272,7 @@ window.PhoneTycoon.Engine = (function () {
 
   function computeHardwareBreakdown(cfg) {
     const seg = findById(DATA.SEGMENTS, cfg.segmentId) || DATA.SEGMENTS[0];
+    const devType = getDeviceType(cfg.deviceType);
     const body = getComponent('body', cfg.bodyId) || DATA.COMPONENTS.body[0];
     const screen = getComponent('screen', cfg.screenId) || DATA.COMPONENTS.screen[0];
     const cpu = getComponent('cpu', cfg.cpuId) || DATA.COMPONENTS.cpu[0];
@@ -5693,14 +6311,17 @@ window.PhoneTycoon.Engine = (function () {
       featScore * seg.weights.features
     );
 
+    const priceMultType = devType.priceMult || 1;
+    const effMin = Math.round((seg.idealPriceMin * priceMultType) / 10) * 10;
+    const effMax = Math.round((seg.idealPriceMax * priceMultType) / 10) * 10;
     let priceMod = 0.2;
-    const midIdeal = (seg.idealPriceMin + seg.idealPriceMax) / 2;
-    if (cfg.retailPrice <= seg.idealPriceMax && cfg.retailPrice >= seg.idealPriceMin) {
+    const midIdeal = (effMin + effMax) / 2;
+    if (cfg.retailPrice <= effMax && cfg.retailPrice >= effMin) {
       priceMod = 0.45;
-    } else if (cfg.retailPrice < seg.idealPriceMin) {
+    } else if (cfg.retailPrice < effMin) {
       priceMod = 0.65;
     } else {
-      const overRatio = (cfg.retailPrice - seg.idealPriceMax) / Math.max(100, midIdeal);
+      const overRatio = (cfg.retailPrice - effMax) / Math.max(100, midIdeal);
       priceMod = Math.max(-2.6, -overRatio * 2.2);
     }
 
@@ -5708,6 +6329,9 @@ window.PhoneTycoon.Engine = (function () {
 
     return {
       seg: seg,
+      devType: devType,
+      effMin: effMin,
+      effMax: effMax,
       body: body,
       screen: screen,
       cpu: cpu,
@@ -5723,12 +6347,15 @@ window.PhoneTycoon.Engine = (function () {
     };
   }
 
-  function computePriceElasticity(retailPrice, seg) {
-    const midPrice = (seg.idealPriceMin + seg.idealPriceMax) / 2;
-    if (retailPrice <= seg.idealPriceMax) {
+  function computePriceElasticity(retailPrice, seg, priceMultType) {
+    const mult = priceMultType || 1;
+    const effMin = seg.idealPriceMin * mult;
+    const effMax = seg.idealPriceMax * mult;
+    const midPrice = (effMin + effMax) / 2;
+    if (retailPrice <= effMax) {
       return 1.0 + Math.max(-0.2, (midPrice - retailPrice) / (midPrice * 1.4));
     }
-    const over = (retailPrice - seg.idealPriceMax) / Math.max(80, midPrice);
+    const over = (retailPrice - effMax) / Math.max(80, midPrice);
     return Math.max(0.08, 1.0 - over * 1.15);
   }
 
@@ -5748,11 +6375,11 @@ window.PhoneTycoon.Engine = (function () {
     const fanFactor = 1 + Math.min(3.5, state.fans / 650);
     const repFactor = 0.85 + (state.reputation / 100) * 0.45;
     const hypeFactor = 1 + (mkt.hype + estRatingMid * 4) / 100;
-    const priceMult = computePriceElasticity(cfg.retailPrice, hw.seg);
+    const priceMult = computePriceElasticity(cfg.retailPrice, hw.seg, hw.devType.priceMult);
     const mktTeamBonus = getMarketingBonus();
 
     const baseFirstWeek =
-      hw.seg.baseDemand * 0.35 * ratingFactor * 1.35 * trendMult *
+      hw.seg.baseDemand * (hw.devType.demandMult || 1) * 0.35 * ratingFactor * 1.35 * trendMult *
       priceMult * fanFactor * repFactor * hypeFactor * mktTeamBonus;
 
     const estFirstWeekUnitsMin = Math.max(0, Math.round(baseFirstWeek * 0.9));
@@ -5764,6 +6391,8 @@ window.PhoneTycoon.Engine = (function () {
       econ: econ,
       margin: margin,
       breakEvenUnits: breakEvenUnits,
+      effMin: hw.effMin,
+      effMax: hw.effMax,
       hardwareScore: hw.hardwareScore,
       expectedTech: Math.round(hw.expectedTech),
       segmentExpected: hw.segmentExpected,
@@ -5927,6 +6556,7 @@ window.PhoneTycoon.Engine = (function () {
       }
       phone.weeksOnMarket += 1;
       const seg = findById(DATA.SEGMENTS, phone.config.segmentId) || DATA.SEGMENTS[0];
+      const devType = getDeviceType(phone.config.deviceType);
       const trendMult = (trendObj.boosts && trendObj.boosts[seg.id]) || 1.0;
 
       // Lifecycle curve: strong weeks 1-5, steady 6-14, gradual decline 15-28
@@ -5939,7 +6569,7 @@ window.PhoneTycoon.Engine = (function () {
       else lifeMult = 0.08;
 
       // Price elasticity
-      const priceMult = computePriceElasticity(phone.retailPrice, seg);
+      const priceMult = computePriceElasticity(phone.retailPrice, seg, devType.priceMult);
 
       const ratingFactor = Math.pow(Math.max(1.5, phone.rating) / 7.0, 2.15);
       const fanFactor = 1 + Math.min(3.5, state.fans / 650);
@@ -5949,6 +6579,7 @@ window.PhoneTycoon.Engine = (function () {
 
       let units = Math.round(
         seg.baseDemand *
+        (devType.demandMult || 1) *
         0.35 *
         ratingFactor *
         lifeMult *
@@ -6157,6 +6788,9 @@ window.PhoneTycoon.Engine = (function () {
       if (!state.customBoxes) {
         state.customBoxes = [];
       }
+      if (!state.unlockedDeviceTypes) {
+        state.unlockedDeviceTypes = ['phone'];
+      }
       state.paused = false;
       accumMs = 0;
       startLoop();
@@ -6351,7 +6985,7 @@ window.PhoneTycoon.Engine = (function () {
     if (!state) return;
     const phone = findById(state.phones, phoneId);
     if (!phone) return;
-    const next = Math.max(50, Math.min(5000, phone.retailPrice + delta));
+    const next = Math.max(50, Math.min(12000, phone.retailPrice + delta));
     phone.retailPrice = next;
     emit('stateChange', state);
   }
@@ -6362,9 +6996,28 @@ window.PhoneTycoon.Engine = (function () {
     if (!phone) return;
     const num = Math.round(Number(exactPrice));
     if (!isFinite(num)) return;
-    phone.retailPrice = Math.max(50, Math.min(5000, num));
+    phone.retailPrice = Math.max(50, Math.min(12000, num));
     saveGame(true);
     emit('stateChange', state);
+  }
+
+  function unlockDeviceType(typeId) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    if (!state.unlockedDeviceTypes) state.unlockedDeviceTypes = ['phone'];
+    if (state.unlockedDeviceTypes.indexOf(typeId) !== -1) return { ok: false, error: 'Вже відкрито.' };
+    const dt = findById(DATA.DEVICE_TYPES || [], typeId);
+    if (!dt) return { ok: false, error: 'Невідомий тип пристрою.' };
+    if (state.rp < dt.rpCost) return { ok: false, error: 'Недостатньо RP (потрібно ' + dt.rpCost + ' RP).' };
+    if (state.cash < dt.unlockCash) return { ok: false, error: 'Недостатньо коштів (потрібно $' + dt.unlockCash.toLocaleString('en-US') + ').' };
+
+    state.rp -= dt.rpCost;
+    state.cash -= dt.unlockCash;
+    state.unlockedDeviceTypes.push(typeId);
+    addNews(state.companyName + ' виходить у нову категорію техніки: ' + dt.name + '!');
+    saveGame(true);
+    emit('toast', { text: 'Відкрито новий напрямок: ' + dt.icon + ' ' + dt.name, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
   }
 
   function discontinuePhone(phoneId) {
@@ -6697,6 +7350,8 @@ window.PhoneTycoon.Engine = (function () {
     calcBoxEconomics: calcBoxEconomics,
     getCustomBoxes: getCustomBoxes,
     saveCustomBox: saveCustomBox,
+    getDeviceType: getDeviceType,
+    unlockDeviceType: unlockDeviceType,
     startPhoneProject: startPhoneProject,
     confirmReleasePhone: confirmReleasePhone,
     updatePhonePrice: updatePhonePrice,
@@ -7036,8 +7691,10 @@ window.PhoneTycoon.UI = (function () {
     if (el) el.classList.add('hidden');
   }
 
-  function generateRandomModelName(companyName) {
-    const prefix = DATA.MODEL_NAME_PREFIXES[Math.floor(Math.random() * DATA.MODEL_NAME_PREFIXES.length)];
+  function generateRandomModelName(companyName, deviceTypeId) {
+    const dt = (DATA.DEVICE_TYPES || []).find(function (d) { return d.id === deviceTypeId; });
+    const pool = (dt && dt.prefixes) ? dt.prefixes : DATA.MODEL_NAME_PREFIXES;
+    const prefix = pool[Math.floor(Math.random() * pool.length)];
     const suffix = DATA.MODEL_NAME_SUFFIXES[Math.floor(Math.random() * DATA.MODEL_NAME_SUFFIXES.length)];
     const shortBrand = (companyName || 'Nova').split(' ')[0].slice(0, 10);
     return (shortBrand + ' ' + prefix + (suffix ? ' ' + suffix : '')).trim();
@@ -7054,7 +7711,8 @@ window.PhoneTycoon.UI = (function () {
       return list[0].id;
     };
     return {
-      modelName: generateRandomModelName(s.companyName),
+      deviceType: 'phone',
+      modelName: generateRandomModelName(s.companyName, 'phone'),
       segmentId: 'budget',
       bodyColor: DATA.BODY_COLORS[0].id,
       customBodyHex: DATA.BODY_COLORS[0].hex,
@@ -7201,11 +7859,12 @@ window.PhoneTycoon.UI = (function () {
       const scoreCls = phone.rating >= 7.5 ? 'score-high' : phone.rating >= 5.5 ? 'score-mid' : 'score-low';
       const unitMargin = phone.retailPrice - phone.unitCost;
       const weeklyRev = phone.lastWeekUnits * phone.retailPrice;
+      const dt = Engine.getDeviceType(phone.config.deviceType);
       const body = document.createElement('div');
       body.className = 'sale-body';
       body.innerHTML =
         '<div class="sale-top">' +
-          '<strong title="' + phone.config.modelName + '">' + phone.config.modelName + '</strong>' +
+          '<strong title="' + phone.config.modelName + '">' + (dt ? dt.icon + ' ' : '') + phone.config.modelName + '</strong>' +
           '<span class="score-pill ' + scoreCls + '">' + phone.rating.toFixed(1) + '</span>' +
         '</div>' +
         '<div class="sale-metrics">' +
@@ -7214,7 +7873,7 @@ window.PhoneTycoon.UI = (function () {
         '</div>' +
         '<div class="sale-controls">' +
           '<button class="btn btn-secondary btn-sm" data-act="price-down" data-id="' + phone.id + '">-$20</button>' +
-          '<input type="number" class="sale-price-input" min="50" max="5000" step="1" data-act="price-input" data-id="' + phone.id + '" value="' + phone.retailPrice + '" title="Введіть точну ціну ($)">' +
+          '<input type="number" class="sale-price-input" min="50" max="12000" step="1" data-act="price-input" data-id="' + phone.id + '" value="' + phone.retailPrice + '" title="Введіть точну ціну ($)">' +
           '<button class="btn btn-secondary btn-sm" data-act="price-up" data-id="' + phone.id + '">+$20</button>' +
           '<button class="btn btn-danger-outline btn-sm" data-act="stop" data-id="' + phone.id + '" title="Зняти з продажу">✕</button>' +
         '</div>';
@@ -7273,13 +7932,14 @@ window.PhoneTycoon.UI = (function () {
       const boxStyleObj = (DATA.BOX_STYLES || []).find(function (b) { return b.id === boxCfg.style; });
       const boxChip = '<span class="model-hw-chip">📦 ' + (boxStyleObj ? boxStyleObj.name : 'Коробка') + ' (' + ((boxCfg.extras || []).length) + ' компл.)</span>';
 
+      const dt = Engine.getDeviceType(p.config.deviceType);
       const card = document.createElement('div');
       card.className = 'item-card';
       card.innerHTML =
         '<div class="item-head">' +
           '<div>' +
-            '<h4>' + p.config.modelName + ' ' + (p.active ? '<span class="badge badge-good">У продажу</span>' : '<span class="badge badge-warn">Архів</span>') + '</h4>' +
-            '<span class="muted-text">' + (seg ? seg.name : '') + ' • Реліз: ' + p.launchYear + ' Т' + p.launchWeek + ' • На ринку: ' + p.weeksOnMarket + ' тиж.</span>' +
+            '<h4>' + (dt ? dt.icon + ' ' : '') + p.config.modelName + ' ' + (p.active ? '<span class="badge badge-good">У продажу</span>' : '<span class="badge badge-warn">Архів</span>') + '</h4>' +
+            '<span class="muted-text">' + (dt ? dt.name + ' • ' : '') + (seg ? seg.name : '') + ' • Реліз: ' + p.launchYear + ' Т' + p.launchWeek + ' • На ринку: ' + p.weeksOnMarket + ' тиж.</span>' +
           '</div>' +
           '<span class="score-pill ' + scoreCls + '">' + p.rating.toFixed(1) + '/10</span>' +
         '</div>' +
@@ -7307,7 +7967,8 @@ window.PhoneTycoon.UI = (function () {
 
     const tabs = [
       { id: 'components', label: 'Комплектуючі' },
-      { id: 'features', label: 'Функції' }
+      { id: 'features', label: 'Функції' },
+      { id: 'devices', label: 'Пристрої (8)' }
     ];
     tabs.forEach(function (t) {
       const btn = document.createElement('button');
@@ -7434,6 +8095,45 @@ window.PhoneTycoon.UI = (function () {
         }
         list.appendChild(card);
       }
+    } else if (activeRndSubtab === 'devices') {
+      const unlockedTypes = s.unlockedDeviceTypes || ['phone'];
+      (DATA.DEVICE_TYPES || []).forEach(function (dt) {
+        const isUnlocked = unlockedTypes.indexOf(dt.id) !== -1;
+        const card = document.createElement('div');
+        card.className = 'item-card' + (isUnlocked ? ' unlocked' : '');
+        card.innerHTML =
+          '<div class="item-head">' +
+            '<div>' +
+              '<h4>' + dt.icon + ' ' + dt.name + '</h4>' +
+              '<span class="muted-text">' + dt.desc + '</span>' +
+            '</div>' +
+            (isUnlocked ? '<span class="badge badge-good">Відкрито</span>' : '') +
+          '</div>' +
+          '<div class="item-meta">' +
+            '<span>Ціна ринку: <strong>×' + dt.priceMult + '</strong></span>' +
+            '<span>Собівартість: <strong>×' + dt.unitCostMult + '</strong></span>' +
+            (!isUnlocked ? '<span>Дослідження: <strong>' + dt.rpCost + ' RP</strong> + <strong>' + fmtMoney(dt.unlockCash) + '</strong></span>' : '') +
+          '</div>';
+        if (!isUnlocked) {
+          const actRow = document.createElement('div');
+          actRow.className = 'item-actions';
+          const btn = document.createElement('button');
+          btn.className = 'btn btn-primary btn-sm';
+          btn.disabled = !(s.rp >= dt.rpCost && s.cash >= dt.unlockCash);
+          btn.textContent = 'Відкрити напрямок';
+          btn.onclick = function () {
+            const res = Engine.unlockDeviceType(dt.id);
+            if (res.ok) Audio.play('unlock');
+            else {
+              Audio.play('error');
+              showToast(res.error, 'error');
+            }
+          };
+          actRow.appendChild(btn);
+          card.appendChild(actRow);
+        }
+        list.appendChild(card);
+      });
     }
 
     container.appendChild(list);
@@ -7634,7 +8334,9 @@ window.PhoneTycoon.UI = (function () {
     const s = Engine.getState();
     draft.segmentId = seg.id;
     draft.cameraLayout = seg.recommendedLayout || 'dual';
-    draft.retailPrice = Math.round((seg.idealPriceMin + seg.idealPriceMax) / 2 / 10) * 10;
+    const curDevType = Engine.getDeviceType(draft.deviceType);
+    const priceMultType = curDevType.priceMult || 1;
+    draft.retailPrice = Math.round(((seg.idealPriceMin + seg.idealPriceMax) / 2 * priceMultType) / 10) * 10;
 
     if (seg.id === 'budget') {
       draft.bodyId = pickCategoryComponent(s, 'body', 'low');
@@ -7676,6 +8378,44 @@ window.PhoneTycoon.UI = (function () {
     const s = Engine.getState();
     $('cr-model-name').value = draft.modelName;
 
+    // Device types
+    const dtContainer = $('cr-device-types');
+    dtContainer.innerHTML = '';
+    const unlockedTypes = s.unlockedDeviceTypes || ['phone'];
+    (DATA.DEVICE_TYPES || []).forEach(function (dt) {
+      const isUnlocked = unlockedTypes.indexOf(dt.id) !== -1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill device-type-pill' + (draft.deviceType === dt.id ? ' active' : '') + (!isUnlocked ? ' locked' : '');
+      btn.textContent = dt.icon + ' ' + dt.name + (!isUnlocked ? ' 🔒' : '');
+      btn.title = isUnlocked ? dt.desc : ('Потрібно ' + dt.rpCost + ' RP і ' + fmtMoney(dt.unlockCash) + ' — натисніть, щоб відкрити');
+      btn.onclick = function () {
+        if (!isUnlocked) {
+          const res = Engine.unlockDeviceType(dt.id);
+          if (!res.ok) {
+            Audio.play('error');
+            showToast(dt.name + ': потрібно ' + dt.rpCost + ' RP і ' + fmtMoney(dt.unlockCash), 'warn');
+            return;
+          }
+          Audio.play('unlock');
+        } else {
+          Audio.play('click');
+        }
+        draft.deviceType = dt.id;
+        draft.modelName = generateRandomModelName(s.companyName, dt.id);
+        const curSeg = DATA.SEGMENTS.find(function (sg) { return sg.id === draft.segmentId; }) || DATA.SEGMENTS[0];
+        draft.retailPrice = Math.round(((curSeg.idealPriceMin + curSeg.idealPriceMax) / 2 * (dt.priceMult || 1)) / 10) * 10;
+        renderCreatorForm();
+        updateCreatorPreview();
+      };
+      dtContainer.appendChild(btn);
+    });
+
+    const activeDevType = Engine.getDeviceType(draft.deviceType);
+    if ($('cr-camera-layout-group')) {
+      $('cr-camera-layout-group').classList.toggle('hidden', !activeDevType.hasCameraLayout);
+    }
+
     // Segments
     const segContainer = $('cr-segments');
     segContainer.innerHTML = '';
@@ -7693,8 +8433,13 @@ window.PhoneTycoon.UI = (function () {
       segContainer.appendChild(btn);
     });
     const curSeg = DATA.SEGMENTS.find(function (sg) { return sg.id === draft.segmentId; }) || DATA.SEGMENTS[0];
+    const effMin = Math.round((curSeg.idealPriceMin * (activeDevType.priceMult || 1)) / 10) * 10;
+    const effMax = Math.round((curSeg.idealPriceMax * (activeDevType.priceMult || 1)) / 10) * 10;
+    const sliderMax = Math.max(2000, Math.round((effMax * 2.2) / 100) * 100);
+    $('cr-price-slider').max = sliderMax;
+    $('cr-slider-max-label').textContent = '$' + sliderMax + '+';
     $('cr-segment-hint').textContent = curSeg.desc + (curSeg.priorityLabel ? ' • ' + curSeg.priorityLabel : '');
-    $('cr-ideal-range').textContent = 'Оптимум: $' + curSeg.idealPriceMin + '–$' + curSeg.idealPriceMax;
+    $('cr-ideal-range').textContent = 'Оптимум: $' + effMin + '–$' + effMax;
 
     // Colors
     const colorContainer = $('cr-colors');
@@ -7901,9 +8646,9 @@ window.PhoneTycoon.UI = (function () {
     const econ = prev.econ;
     const margin = prev.margin;
     const marginPct = draft.retailPrice > 0 ? Math.round((margin / draft.retailPrice) * 100) : 0;
-    const seg = DATA.SEGMENTS.find(function (sg) { return sg.id === draft.segmentId; }) || DATA.SEGMENTS[0];
+    const sliderMax = parseInt($('cr-price-slider').max, 10) || 2000;
 
-    $('cr-price-slider').value = Math.min(2000, Math.max(50, draft.retailPrice));
+    $('cr-price-slider').value = Math.min(sliderMax, Math.max(50, draft.retailPrice));
     if (document.activeElement !== $('cr-price-input')) {
       $('cr-price-input').value = draft.retailPrice;
     }
@@ -7935,13 +8680,13 @@ window.PhoneTycoon.UI = (function () {
     if (margin <= 0) {
       badge.textContent = 'Збиткова ціна!';
       badge.className = 'badge badge-bad';
-    } else if (draft.retailPrice <= seg.idealPriceMin) {
+    } else if (draft.retailPrice <= prev.effMin) {
       badge.textContent = 'Дуже вигідна';
       badge.className = 'badge badge-good';
-    } else if (draft.retailPrice <= seg.idealPriceMax) {
+    } else if (draft.retailPrice <= prev.effMax) {
       badge.textContent = 'Оптимальна';
       badge.className = 'badge badge-good';
-    } else if (draft.retailPrice <= seg.idealPriceMax * 1.25) {
+    } else if (draft.retailPrice <= prev.effMax * 1.25) {
       badge.textContent = 'Трохи завищена';
       badge.className = 'badge badge-warn';
     } else {
@@ -8837,7 +9582,7 @@ window.PhoneTycoon.UI = (function () {
     $('btn-cancel-creator').addEventListener('click', function () { closeModal('modal-creator'); });
     $('btn-random-name').addEventListener('click', function () {
       const s = Engine.getState();
-      $('cr-model-name').value = generateRandomModelName(s ? s.companyName : 'Nova');
+      $('cr-model-name').value = generateRandomModelName(s ? s.companyName : 'Nova', draft ? draft.deviceType : 'phone');
       updateCreatorPreview();
     });
     $('cr-model-name').addEventListener('input', updateCreatorPreview);
@@ -8876,14 +9621,14 @@ window.PhoneTycoon.UI = (function () {
       if (!draft) return;
       const val = parseInt($('cr-price-input').value, 10);
       if (isFinite(val)) {
-        draft.retailPrice = Math.max(50, Math.min(5000, val));
+        draft.retailPrice = Math.max(50, Math.min(12000, val));
         updateCreatorPreview();
       }
     });
     $('cr-price-input').addEventListener('change', function () {
       if (!draft) return;
       const val = parseInt($('cr-price-input').value, 10);
-      draft.retailPrice = isFinite(val) ? Math.max(50, Math.min(5000, val)) : 190;
+      draft.retailPrice = isFinite(val) ? Math.max(50, Math.min(12000, val)) : 190;
       $('cr-price-input').value = draft.retailPrice;
       updateCreatorPreview();
     });

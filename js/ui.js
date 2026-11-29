@@ -314,8 +314,10 @@ window.PhoneTycoon.UI = (function () {
     if (el) el.classList.add('hidden');
   }
 
-  function generateRandomModelName(companyName) {
-    const prefix = DATA.MODEL_NAME_PREFIXES[Math.floor(Math.random() * DATA.MODEL_NAME_PREFIXES.length)];
+  function generateRandomModelName(companyName, deviceTypeId) {
+    const dt = (DATA.DEVICE_TYPES || []).find(function (d) { return d.id === deviceTypeId; });
+    const pool = (dt && dt.prefixes) ? dt.prefixes : DATA.MODEL_NAME_PREFIXES;
+    const prefix = pool[Math.floor(Math.random() * pool.length)];
     const suffix = DATA.MODEL_NAME_SUFFIXES[Math.floor(Math.random() * DATA.MODEL_NAME_SUFFIXES.length)];
     const shortBrand = (companyName || 'Nova').split(' ')[0].slice(0, 10);
     return (shortBrand + ' ' + prefix + (suffix ? ' ' + suffix : '')).trim();
@@ -332,7 +334,8 @@ window.PhoneTycoon.UI = (function () {
       return list[0].id;
     };
     return {
-      modelName: generateRandomModelName(s.companyName),
+      deviceType: 'phone',
+      modelName: generateRandomModelName(s.companyName, 'phone'),
       segmentId: 'budget',
       bodyColor: DATA.BODY_COLORS[0].id,
       customBodyHex: DATA.BODY_COLORS[0].hex,
@@ -479,11 +482,12 @@ window.PhoneTycoon.UI = (function () {
       const scoreCls = phone.rating >= 7.5 ? 'score-high' : phone.rating >= 5.5 ? 'score-mid' : 'score-low';
       const unitMargin = phone.retailPrice - phone.unitCost;
       const weeklyRev = phone.lastWeekUnits * phone.retailPrice;
+      const dt = Engine.getDeviceType(phone.config.deviceType);
       const body = document.createElement('div');
       body.className = 'sale-body';
       body.innerHTML =
         '<div class="sale-top">' +
-          '<strong title="' + phone.config.modelName + '">' + phone.config.modelName + '</strong>' +
+          '<strong title="' + phone.config.modelName + '">' + (dt ? dt.icon + ' ' : '') + phone.config.modelName + '</strong>' +
           '<span class="score-pill ' + scoreCls + '">' + phone.rating.toFixed(1) + '</span>' +
         '</div>' +
         '<div class="sale-metrics">' +
@@ -492,7 +496,7 @@ window.PhoneTycoon.UI = (function () {
         '</div>' +
         '<div class="sale-controls">' +
           '<button class="btn btn-secondary btn-sm" data-act="price-down" data-id="' + phone.id + '">-$20</button>' +
-          '<input type="number" class="sale-price-input" min="50" max="5000" step="1" data-act="price-input" data-id="' + phone.id + '" value="' + phone.retailPrice + '" title="Введіть точну ціну ($)">' +
+          '<input type="number" class="sale-price-input" min="50" max="12000" step="1" data-act="price-input" data-id="' + phone.id + '" value="' + phone.retailPrice + '" title="Введіть точну ціну ($)">' +
           '<button class="btn btn-secondary btn-sm" data-act="price-up" data-id="' + phone.id + '">+$20</button>' +
           '<button class="btn btn-danger-outline btn-sm" data-act="stop" data-id="' + phone.id + '" title="Зняти з продажу">✕</button>' +
         '</div>';
@@ -551,13 +555,14 @@ window.PhoneTycoon.UI = (function () {
       const boxStyleObj = (DATA.BOX_STYLES || []).find(function (b) { return b.id === boxCfg.style; });
       const boxChip = '<span class="model-hw-chip">📦 ' + (boxStyleObj ? boxStyleObj.name : 'Коробка') + ' (' + ((boxCfg.extras || []).length) + ' компл.)</span>';
 
+      const dt = Engine.getDeviceType(p.config.deviceType);
       const card = document.createElement('div');
       card.className = 'item-card';
       card.innerHTML =
         '<div class="item-head">' +
           '<div>' +
-            '<h4>' + p.config.modelName + ' ' + (p.active ? '<span class="badge badge-good">У продажу</span>' : '<span class="badge badge-warn">Архів</span>') + '</h4>' +
-            '<span class="muted-text">' + (seg ? seg.name : '') + ' • Реліз: ' + p.launchYear + ' Т' + p.launchWeek + ' • На ринку: ' + p.weeksOnMarket + ' тиж.</span>' +
+            '<h4>' + (dt ? dt.icon + ' ' : '') + p.config.modelName + ' ' + (p.active ? '<span class="badge badge-good">У продажу</span>' : '<span class="badge badge-warn">Архів</span>') + '</h4>' +
+            '<span class="muted-text">' + (dt ? dt.name + ' • ' : '') + (seg ? seg.name : '') + ' • Реліз: ' + p.launchYear + ' Т' + p.launchWeek + ' • На ринку: ' + p.weeksOnMarket + ' тиж.</span>' +
           '</div>' +
           '<span class="score-pill ' + scoreCls + '">' + p.rating.toFixed(1) + '/10</span>' +
         '</div>' +
@@ -585,7 +590,8 @@ window.PhoneTycoon.UI = (function () {
 
     const tabs = [
       { id: 'components', label: 'Комплектуючі' },
-      { id: 'features', label: 'Функції' }
+      { id: 'features', label: 'Функції' },
+      { id: 'devices', label: 'Пристрої (8)' }
     ];
     tabs.forEach(function (t) {
       const btn = document.createElement('button');
@@ -712,6 +718,45 @@ window.PhoneTycoon.UI = (function () {
         }
         list.appendChild(card);
       }
+    } else if (activeRndSubtab === 'devices') {
+      const unlockedTypes = s.unlockedDeviceTypes || ['phone'];
+      (DATA.DEVICE_TYPES || []).forEach(function (dt) {
+        const isUnlocked = unlockedTypes.indexOf(dt.id) !== -1;
+        const card = document.createElement('div');
+        card.className = 'item-card' + (isUnlocked ? ' unlocked' : '');
+        card.innerHTML =
+          '<div class="item-head">' +
+            '<div>' +
+              '<h4>' + dt.icon + ' ' + dt.name + '</h4>' +
+              '<span class="muted-text">' + dt.desc + '</span>' +
+            '</div>' +
+            (isUnlocked ? '<span class="badge badge-good">Відкрито</span>' : '') +
+          '</div>' +
+          '<div class="item-meta">' +
+            '<span>Ціна ринку: <strong>×' + dt.priceMult + '</strong></span>' +
+            '<span>Собівартість: <strong>×' + dt.unitCostMult + '</strong></span>' +
+            (!isUnlocked ? '<span>Дослідження: <strong>' + dt.rpCost + ' RP</strong> + <strong>' + fmtMoney(dt.unlockCash) + '</strong></span>' : '') +
+          '</div>';
+        if (!isUnlocked) {
+          const actRow = document.createElement('div');
+          actRow.className = 'item-actions';
+          const btn = document.createElement('button');
+          btn.className = 'btn btn-primary btn-sm';
+          btn.disabled = !(s.rp >= dt.rpCost && s.cash >= dt.unlockCash);
+          btn.textContent = 'Відкрити напрямок';
+          btn.onclick = function () {
+            const res = Engine.unlockDeviceType(dt.id);
+            if (res.ok) Audio.play('unlock');
+            else {
+              Audio.play('error');
+              showToast(res.error, 'error');
+            }
+          };
+          actRow.appendChild(btn);
+          card.appendChild(actRow);
+        }
+        list.appendChild(card);
+      });
     }
 
     container.appendChild(list);
@@ -912,7 +957,9 @@ window.PhoneTycoon.UI = (function () {
     const s = Engine.getState();
     draft.segmentId = seg.id;
     draft.cameraLayout = seg.recommendedLayout || 'dual';
-    draft.retailPrice = Math.round((seg.idealPriceMin + seg.idealPriceMax) / 2 / 10) * 10;
+    const curDevType = Engine.getDeviceType(draft.deviceType);
+    const priceMultType = curDevType.priceMult || 1;
+    draft.retailPrice = Math.round(((seg.idealPriceMin + seg.idealPriceMax) / 2 * priceMultType) / 10) * 10;
 
     if (seg.id === 'budget') {
       draft.bodyId = pickCategoryComponent(s, 'body', 'low');
@@ -954,6 +1001,44 @@ window.PhoneTycoon.UI = (function () {
     const s = Engine.getState();
     $('cr-model-name').value = draft.modelName;
 
+    // Device types
+    const dtContainer = $('cr-device-types');
+    dtContainer.innerHTML = '';
+    const unlockedTypes = s.unlockedDeviceTypes || ['phone'];
+    (DATA.DEVICE_TYPES || []).forEach(function (dt) {
+      const isUnlocked = unlockedTypes.indexOf(dt.id) !== -1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'select-pill device-type-pill' + (draft.deviceType === dt.id ? ' active' : '') + (!isUnlocked ? ' locked' : '');
+      btn.textContent = dt.icon + ' ' + dt.name + (!isUnlocked ? ' 🔒' : '');
+      btn.title = isUnlocked ? dt.desc : ('Потрібно ' + dt.rpCost + ' RP і ' + fmtMoney(dt.unlockCash) + ' — натисніть, щоб відкрити');
+      btn.onclick = function () {
+        if (!isUnlocked) {
+          const res = Engine.unlockDeviceType(dt.id);
+          if (!res.ok) {
+            Audio.play('error');
+            showToast(dt.name + ': потрібно ' + dt.rpCost + ' RP і ' + fmtMoney(dt.unlockCash), 'warn');
+            return;
+          }
+          Audio.play('unlock');
+        } else {
+          Audio.play('click');
+        }
+        draft.deviceType = dt.id;
+        draft.modelName = generateRandomModelName(s.companyName, dt.id);
+        const curSeg = DATA.SEGMENTS.find(function (sg) { return sg.id === draft.segmentId; }) || DATA.SEGMENTS[0];
+        draft.retailPrice = Math.round(((curSeg.idealPriceMin + curSeg.idealPriceMax) / 2 * (dt.priceMult || 1)) / 10) * 10;
+        renderCreatorForm();
+        updateCreatorPreview();
+      };
+      dtContainer.appendChild(btn);
+    });
+
+    const activeDevType = Engine.getDeviceType(draft.deviceType);
+    if ($('cr-camera-layout-group')) {
+      $('cr-camera-layout-group').classList.toggle('hidden', !activeDevType.hasCameraLayout);
+    }
+
     // Segments
     const segContainer = $('cr-segments');
     segContainer.innerHTML = '';
@@ -971,8 +1056,13 @@ window.PhoneTycoon.UI = (function () {
       segContainer.appendChild(btn);
     });
     const curSeg = DATA.SEGMENTS.find(function (sg) { return sg.id === draft.segmentId; }) || DATA.SEGMENTS[0];
+    const effMin = Math.round((curSeg.idealPriceMin * (activeDevType.priceMult || 1)) / 10) * 10;
+    const effMax = Math.round((curSeg.idealPriceMax * (activeDevType.priceMult || 1)) / 10) * 10;
+    const sliderMax = Math.max(2000, Math.round((effMax * 2.2) / 100) * 100);
+    $('cr-price-slider').max = sliderMax;
+    $('cr-slider-max-label').textContent = '$' + sliderMax + '+';
     $('cr-segment-hint').textContent = curSeg.desc + (curSeg.priorityLabel ? ' • ' + curSeg.priorityLabel : '');
-    $('cr-ideal-range').textContent = 'Оптимум: $' + curSeg.idealPriceMin + '–$' + curSeg.idealPriceMax;
+    $('cr-ideal-range').textContent = 'Оптимум: $' + effMin + '–$' + effMax;
 
     // Colors
     const colorContainer = $('cr-colors');
@@ -1179,9 +1269,9 @@ window.PhoneTycoon.UI = (function () {
     const econ = prev.econ;
     const margin = prev.margin;
     const marginPct = draft.retailPrice > 0 ? Math.round((margin / draft.retailPrice) * 100) : 0;
-    const seg = DATA.SEGMENTS.find(function (sg) { return sg.id === draft.segmentId; }) || DATA.SEGMENTS[0];
+    const sliderMax = parseInt($('cr-price-slider').max, 10) || 2000;
 
-    $('cr-price-slider').value = Math.min(2000, Math.max(50, draft.retailPrice));
+    $('cr-price-slider').value = Math.min(sliderMax, Math.max(50, draft.retailPrice));
     if (document.activeElement !== $('cr-price-input')) {
       $('cr-price-input').value = draft.retailPrice;
     }
@@ -1213,13 +1303,13 @@ window.PhoneTycoon.UI = (function () {
     if (margin <= 0) {
       badge.textContent = 'Збиткова ціна!';
       badge.className = 'badge badge-bad';
-    } else if (draft.retailPrice <= seg.idealPriceMin) {
+    } else if (draft.retailPrice <= prev.effMin) {
       badge.textContent = 'Дуже вигідна';
       badge.className = 'badge badge-good';
-    } else if (draft.retailPrice <= seg.idealPriceMax) {
+    } else if (draft.retailPrice <= prev.effMax) {
       badge.textContent = 'Оптимальна';
       badge.className = 'badge badge-good';
-    } else if (draft.retailPrice <= seg.idealPriceMax * 1.25) {
+    } else if (draft.retailPrice <= prev.effMax * 1.25) {
       badge.textContent = 'Трохи завищена';
       badge.className = 'badge badge-warn';
     } else {
@@ -2115,7 +2205,7 @@ window.PhoneTycoon.UI = (function () {
     $('btn-cancel-creator').addEventListener('click', function () { closeModal('modal-creator'); });
     $('btn-random-name').addEventListener('click', function () {
       const s = Engine.getState();
-      $('cr-model-name').value = generateRandomModelName(s ? s.companyName : 'Nova');
+      $('cr-model-name').value = generateRandomModelName(s ? s.companyName : 'Nova', draft ? draft.deviceType : 'phone');
       updateCreatorPreview();
     });
     $('cr-model-name').addEventListener('input', updateCreatorPreview);
@@ -2154,14 +2244,14 @@ window.PhoneTycoon.UI = (function () {
       if (!draft) return;
       const val = parseInt($('cr-price-input').value, 10);
       if (isFinite(val)) {
-        draft.retailPrice = Math.max(50, Math.min(5000, val));
+        draft.retailPrice = Math.max(50, Math.min(12000, val));
         updateCreatorPreview();
       }
     });
     $('cr-price-input').addEventListener('change', function () {
       if (!draft) return;
       const val = parseInt($('cr-price-input').value, 10);
-      draft.retailPrice = isFinite(val) ? Math.max(50, Math.min(5000, val)) : 190;
+      draft.retailPrice = isFinite(val) ? Math.max(50, Math.min(12000, val)) : 190;
       $('cr-price-input').value = draft.retailPrice;
       updateCreatorPreview();
     });

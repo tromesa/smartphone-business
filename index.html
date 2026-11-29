@@ -112,7 +112,7 @@
 
         <div class="stage-toolbar">
           <button id="btn-create-phone" class="btn btn-primary btn-lg">
-            <span>+ Створити смартфон</span>
+            <span>+ Створити пристрій</span>
           </button>
           <button id="btn-office-upgrade" class="btn btn-secondary">
             🏢 <span id="btn-office-text">Покращити офіс</span>
@@ -238,8 +238,8 @@
     <div class="modal modal-xl">
       <div class="modal-header">
         <div>
-          <h2>Конструктор смартфона</h2>
-          <p class="muted-text">Оберіть дизайн, комплектуючі, функції та ціну нової моделі</p>
+          <h2>Конструктор пристрою</h2>
+          <p class="muted-text">Оберіть тип техніки, дизайн, комплектуючі, коробку та ціну</p>
         </div>
         <button id="btn-close-creator" class="close-btn" aria-label="Закрити">✕</button>
       </div>
@@ -247,7 +247,7 @@
         <!-- Left Preview -->
         <div class="creator-preview-col">
           <div class="preview-toggle-row">
-            <button type="button" id="btn-prev-phone" class="chip-btn active">📱 Смартфон</button>
+            <button type="button" id="btn-prev-phone" class="chip-btn active">📱 Пристрій</button>
             <button type="button" id="btn-prev-box" class="chip-btn">📦 Коробка</button>
           </div>
           <div class="preview-canvas-wrap">
@@ -296,6 +296,11 @@
 
         <!-- Right Controls -->
         <div class="creator-form-col">
+          <div class="form-group">
+            <label>Тип технології / пристрою</label>
+            <div id="cr-device-types" class="pill-grid"></div>
+          </div>
+
           <div class="form-row-inline">
             <div class="form-group flex-1">
               <label for="cr-model-name">Назва моделі</label>
@@ -328,7 +333,7 @@
                 <input type="color" id="cr-custom-color2" class="hidden" value="#7c3aed" title="Другий колір градієнта">
               </div>
             </div>
-            <div class="form-group">
+            <div class="form-group" id="cr-camera-layout-group">
               <label>Блок камер</label>
               <div id="cr-camera-layouts" class="chip-row"></div>
             </div>
@@ -353,13 +358,13 @@
             <div class="form-group">
               <div class="price-input-row">
                 <label for="cr-price-input">Роздрібна ціна ($):</label>
-                <input type="number" id="cr-price-input" min="50" max="5000" step="1" value="190">
+                <input type="number" id="cr-price-input" min="50" max="12000" step="1" value="190">
               </div>
               <input type="range" id="cr-price-slider" min="50" max="2000" step="10" value="190">
               <div class="range-labels">
                 <span>$50</span>
                 <span id="cr-ideal-range">Оптимум: $150–$260</span>
-                <span>$2000+</span>
+                <span id="cr-slider-max-label">$2000+</span>
               </div>
             </div>
             <div class="form-group">
@@ -390,7 +395,7 @@
       <div class="modal-body release-layout">
         <div class="release-left">
           <div class="preview-toggle-row">
-            <button type="button" id="btn-rel-phone" class="chip-btn active">📱 Смартфон</button>
+            <button type="button" id="btn-rel-phone" class="chip-btn active">📱 Пристрій</button>
             <button type="button" id="btn-rel-box" class="chip-btn">📦 Коробка</button>
           </div>
           <canvas id="releasePhoneCanvas"></canvas>

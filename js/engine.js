@@ -172,6 +172,12 @@ window.PhoneTycoon.Engine = (function () {
     };
   }
 
+  function getDeviceType(id) {
+    return findById(DATA.DEVICE_TYPES || [], id) || (DATA.DEVICE_TYPES && DATA.DEVICE_TYPES[0]) || {
+      id: 'phone', name: 'Смартфон', icon: '📱', unitCostMult: 1, priceMult: 1, devCostMult: 1, devWeeksMult: 1, demandMult: 1, hasCameraLayout: true
+    };
+  }
+
   function createInitialState(companyName, brandColor, logoObj) {
     const cleanCompany = String(companyName == null ? '' : companyName).trim().slice(0, 32) || 'NovaPhone';
     const initialLogo = logoObj ? JSON.parse(JSON.stringify(logoObj)) : getDefaultLogo(brandColor);
@@ -184,6 +190,7 @@ window.PhoneTycoon.Engine = (function () {
       logo: initialLogo,
       customLogos: customLogos,
       customBoxes: [],
+      unlockedDeviceTypes: ['phone'],
       cash: 25000,
       debt: 0,
       rp: 10,
@@ -241,6 +248,7 @@ window.PhoneTycoon.Engine = (function () {
 
   function calcConfigEconomics(config) {
     const seg = findById(DATA.SEGMENTS, config.segmentId) || DATA.SEGMENTS[0];
+    const devType = getDeviceType(config.deviceType);
     const body = getComponent('body', config.bodyId) || DATA.COMPONENTS.body[0];
     const screen = getComponent('screen', config.screenId) || DATA.COMPONENTS.screen[0];
     const cpu = getComponent('cpu', config.cpuId) || DATA.COMPONENTS.cpu[0];
@@ -262,8 +270,9 @@ window.PhoneTycoon.Engine = (function () {
       }
     }
 
-    devCost = Math.round((devCost * (seg.devCostMult || 1)) / 50) * 50;
-    baseWeeks = baseWeeks * (seg.devWeeksMult || 1);
+    unitCost = Math.round(unitCost * (devType.unitCostMult || 1));
+    devCost = Math.round((devCost * (seg.devCostMult || 1) * (devType.devCostMult || 1)) / 50) * 50;
+    baseWeeks = baseWeeks * (seg.devWeeksMult || 1) * (devType.devWeeksMult || 1);
 
     const boxEcon = calcBoxEconomics(config.box, config.segmentId);
     unitCost += boxEcon.unitCost;
@@ -407,6 +416,7 @@ window.PhoneTycoon.Engine = (function () {
 
   function computeHardwareBreakdown(cfg) {
     const seg = findById(DATA.SEGMENTS, cfg.segmentId) || DATA.SEGMENTS[0];
+    const devType = getDeviceType(cfg.deviceType);
     const body = getComponent('body', cfg.bodyId) || DATA.COMPONENTS.body[0];
     const screen = getComponent('screen', cfg.screenId) || DATA.COMPONENTS.screen[0];
     const cpu = getComponent('cpu', cfg.cpuId) || DATA.COMPONENTS.cpu[0];
@@ -445,14 +455,17 @@ window.PhoneTycoon.Engine = (function () {
       featScore * seg.weights.features
     );
 
+    const priceMultType = devType.priceMult || 1;
+    const effMin = Math.round((seg.idealPriceMin * priceMultType) / 10) * 10;
+    const effMax = Math.round((seg.idealPriceMax * priceMultType) / 10) * 10;
     let priceMod = 0.2;
-    const midIdeal = (seg.idealPriceMin + seg.idealPriceMax) / 2;
-    if (cfg.retailPrice <= seg.idealPriceMax && cfg.retailPrice >= seg.idealPriceMin) {
+    const midIdeal = (effMin + effMax) / 2;
+    if (cfg.retailPrice <= effMax && cfg.retailPrice >= effMin) {
       priceMod = 0.45;
-    } else if (cfg.retailPrice < seg.idealPriceMin) {
+    } else if (cfg.retailPrice < effMin) {
       priceMod = 0.65;
     } else {
-      const overRatio = (cfg.retailPrice - seg.idealPriceMax) / Math.max(100, midIdeal);
+      const overRatio = (cfg.retailPrice - effMax) / Math.max(100, midIdeal);
       priceMod = Math.max(-2.6, -overRatio * 2.2);
     }
 
@@ -460,6 +473,9 @@ window.PhoneTycoon.Engine = (function () {
 
     return {
       seg: seg,
+      devType: devType,
+      effMin: effMin,
+      effMax: effMax,
       body: body,
       screen: screen,
       cpu: cpu,
@@ -475,12 +491,15 @@ window.PhoneTycoon.Engine = (function () {
     };
   }
 
-  function computePriceElasticity(retailPrice, seg) {
-    const midPrice = (seg.idealPriceMin + seg.idealPriceMax) / 2;
-    if (retailPrice <= seg.idealPriceMax) {
+  function computePriceElasticity(retailPrice, seg, priceMultType) {
+    const mult = priceMultType || 1;
+    const effMin = seg.idealPriceMin * mult;
+    const effMax = seg.idealPriceMax * mult;
+    const midPrice = (effMin + effMax) / 2;
+    if (retailPrice <= effMax) {
       return 1.0 + Math.max(-0.2, (midPrice - retailPrice) / (midPrice * 1.4));
     }
-    const over = (retailPrice - seg.idealPriceMax) / Math.max(80, midPrice);
+    const over = (retailPrice - effMax) / Math.max(80, midPrice);
     return Math.max(0.08, 1.0 - over * 1.15);
   }
 
@@ -500,11 +519,11 @@ window.PhoneTycoon.Engine = (function () {
     const fanFactor = 1 + Math.min(3.5, state.fans / 650);
     const repFactor = 0.85 + (state.reputation / 100) * 0.45;
     const hypeFactor = 1 + (mkt.hype + estRatingMid * 4) / 100;
-    const priceMult = computePriceElasticity(cfg.retailPrice, hw.seg);
+    const priceMult = computePriceElasticity(cfg.retailPrice, hw.seg, hw.devType.priceMult);
     const mktTeamBonus = getMarketingBonus();
 
     const baseFirstWeek =
-      hw.seg.baseDemand * 0.35 * ratingFactor * 1.35 * trendMult *
+      hw.seg.baseDemand * (hw.devType.demandMult || 1) * 0.35 * ratingFactor * 1.35 * trendMult *
       priceMult * fanFactor * repFactor * hypeFactor * mktTeamBonus;
 
     const estFirstWeekUnitsMin = Math.max(0, Math.round(baseFirstWeek * 0.9));
@@ -516,6 +535,8 @@ window.PhoneTycoon.Engine = (function () {
       econ: econ,
       margin: margin,
       breakEvenUnits: breakEvenUnits,
+      effMin: hw.effMin,
+      effMax: hw.effMax,
       hardwareScore: hw.hardwareScore,
       expectedTech: Math.round(hw.expectedTech),
       segmentExpected: hw.segmentExpected,
@@ -679,6 +700,7 @@ window.PhoneTycoon.Engine = (function () {
       }
       phone.weeksOnMarket += 1;
       const seg = findById(DATA.SEGMENTS, phone.config.segmentId) || DATA.SEGMENTS[0];
+      const devType = getDeviceType(phone.config.deviceType);
       const trendMult = (trendObj.boosts && trendObj.boosts[seg.id]) || 1.0;
 
       // Lifecycle curve: strong weeks 1-5, steady 6-14, gradual decline 15-28
@@ -691,7 +713,7 @@ window.PhoneTycoon.Engine = (function () {
       else lifeMult = 0.08;
 
       // Price elasticity
-      const priceMult = computePriceElasticity(phone.retailPrice, seg);
+      const priceMult = computePriceElasticity(phone.retailPrice, seg, devType.priceMult);
 
       const ratingFactor = Math.pow(Math.max(1.5, phone.rating) / 7.0, 2.15);
       const fanFactor = 1 + Math.min(3.5, state.fans / 650);
@@ -701,6 +723,7 @@ window.PhoneTycoon.Engine = (function () {
 
       let units = Math.round(
         seg.baseDemand *
+        (devType.demandMult || 1) *
         0.35 *
         ratingFactor *
         lifeMult *
@@ -909,6 +932,9 @@ window.PhoneTycoon.Engine = (function () {
       if (!state.customBoxes) {
         state.customBoxes = [];
       }
+      if (!state.unlockedDeviceTypes) {
+        state.unlockedDeviceTypes = ['phone'];
+      }
       state.paused = false;
       accumMs = 0;
       startLoop();
@@ -1103,7 +1129,7 @@ window.PhoneTycoon.Engine = (function () {
     if (!state) return;
     const phone = findById(state.phones, phoneId);
     if (!phone) return;
-    const next = Math.max(50, Math.min(5000, phone.retailPrice + delta));
+    const next = Math.max(50, Math.min(12000, phone.retailPrice + delta));
     phone.retailPrice = next;
     emit('stateChange', state);
   }
@@ -1114,9 +1140,28 @@ window.PhoneTycoon.Engine = (function () {
     if (!phone) return;
     const num = Math.round(Number(exactPrice));
     if (!isFinite(num)) return;
-    phone.retailPrice = Math.max(50, Math.min(5000, num));
+    phone.retailPrice = Math.max(50, Math.min(12000, num));
     saveGame(true);
     emit('stateChange', state);
+  }
+
+  function unlockDeviceType(typeId) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    if (!state.unlockedDeviceTypes) state.unlockedDeviceTypes = ['phone'];
+    if (state.unlockedDeviceTypes.indexOf(typeId) !== -1) return { ok: false, error: 'Вже відкрито.' };
+    const dt = findById(DATA.DEVICE_TYPES || [], typeId);
+    if (!dt) return { ok: false, error: 'Невідомий тип пристрою.' };
+    if (state.rp < dt.rpCost) return { ok: false, error: 'Недостатньо RP (потрібно ' + dt.rpCost + ' RP).' };
+    if (state.cash < dt.unlockCash) return { ok: false, error: 'Недостатньо коштів (потрібно $' + dt.unlockCash.toLocaleString('en-US') + ').' };
+
+    state.rp -= dt.rpCost;
+    state.cash -= dt.unlockCash;
+    state.unlockedDeviceTypes.push(typeId);
+    addNews(state.companyName + ' виходить у нову категорію техніки: ' + dt.name + '!');
+    saveGame(true);
+    emit('toast', { text: 'Відкрито новий напрямок: ' + dt.icon + ' ' + dt.name, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
   }
 
   function discontinuePhone(phoneId) {
@@ -1449,6 +1494,8 @@ window.PhoneTycoon.Engine = (function () {
     calcBoxEconomics: calcBoxEconomics,
     getCustomBoxes: getCustomBoxes,
     saveCustomBox: saveCustomBox,
+    getDeviceType: getDeviceType,
+    unlockDeviceType: unlockDeviceType,
     startPhoneProject: startPhoneProject,
     confirmReleasePhone: confirmReleasePhone,
     updatePhonePrice: updatePhonePrice,
