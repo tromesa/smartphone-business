@@ -8054,7 +8054,7 @@ window.PhoneTycoon.UI = (function () {
           list.appendChild(card);
         }
       }
-    } else {
+    } else if (activeRndSubtab === 'features') {
       for (let i = 0; i < DATA.FEATURES.length; i++) {
         const feat = DATA.FEATURES[i];
         const isUnlocked = s.unlockedFeatures.indexOf(feat.id) !== -1;
@@ -8380,36 +8380,38 @@ window.PhoneTycoon.UI = (function () {
 
     // Device types
     const dtContainer = $('cr-device-types');
-    dtContainer.innerHTML = '';
     const unlockedTypes = s.unlockedDeviceTypes || ['phone'];
-    (DATA.DEVICE_TYPES || []).forEach(function (dt) {
-      const isUnlocked = unlockedTypes.indexOf(dt.id) !== -1;
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'select-pill device-type-pill' + (draft.deviceType === dt.id ? ' active' : '') + (!isUnlocked ? ' locked' : '');
-      btn.textContent = dt.icon + ' ' + dt.name + (!isUnlocked ? ' 🔒' : '');
-      btn.title = isUnlocked ? dt.desc : ('Потрібно ' + dt.rpCost + ' RP і ' + fmtMoney(dt.unlockCash) + ' — натисніть, щоб відкрити');
-      btn.onclick = function () {
-        if (!isUnlocked) {
-          const res = Engine.unlockDeviceType(dt.id);
-          if (!res.ok) {
-            Audio.play('error');
-            showToast(dt.name + ': потрібно ' + dt.rpCost + ' RP і ' + fmtMoney(dt.unlockCash), 'warn');
-            return;
+    if (dtContainer) {
+      dtContainer.innerHTML = '';
+      (DATA.DEVICE_TYPES || []).forEach(function (dt) {
+        const isUnlocked = unlockedTypes.indexOf(dt.id) !== -1;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'select-pill device-type-pill' + (draft.deviceType === dt.id ? ' active' : '') + (!isUnlocked ? ' locked' : '');
+        btn.textContent = dt.icon + ' ' + dt.name + (!isUnlocked ? ' 🔒' : '');
+        btn.title = isUnlocked ? dt.desc : ('Потрібно ' + dt.rpCost + ' RP і ' + fmtMoney(dt.unlockCash) + ' — натисніть, щоб відкрити');
+        btn.onclick = function () {
+          if (!isUnlocked) {
+            const res = Engine.unlockDeviceType(dt.id);
+            if (!res.ok) {
+              Audio.play('error');
+              showToast(dt.name + ': потрібно ' + dt.rpCost + ' RP і ' + fmtMoney(dt.unlockCash), 'warn');
+              return;
+            }
+            Audio.play('unlock');
+          } else {
+            Audio.play('click');
           }
-          Audio.play('unlock');
-        } else {
-          Audio.play('click');
-        }
-        draft.deviceType = dt.id;
-        draft.modelName = generateRandomModelName(s.companyName, dt.id);
-        const curSeg = DATA.SEGMENTS.find(function (sg) { return sg.id === draft.segmentId; }) || DATA.SEGMENTS[0];
-        draft.retailPrice = Math.round(((curSeg.idealPriceMin + curSeg.idealPriceMax) / 2 * (dt.priceMult || 1)) / 10) * 10;
-        renderCreatorForm();
-        updateCreatorPreview();
-      };
-      dtContainer.appendChild(btn);
-    });
+          draft.deviceType = dt.id;
+          draft.modelName = generateRandomModelName(s.companyName, dt.id);
+          const curSeg = DATA.SEGMENTS.find(function (sg) { return sg.id === draft.segmentId; }) || DATA.SEGMENTS[0];
+          draft.retailPrice = Math.round(((curSeg.idealPriceMin + curSeg.idealPriceMax) / 2 * (dt.priceMult || 1)) / 10) * 10;
+          renderCreatorForm();
+          updateCreatorPreview();
+        };
+        dtContainer.appendChild(btn);
+      });
+    }
 
     const activeDevType = Engine.getDeviceType(draft.deviceType);
     if ($('cr-camera-layout-group')) {
@@ -8437,7 +8439,9 @@ window.PhoneTycoon.UI = (function () {
     const effMax = Math.round((curSeg.idealPriceMax * (activeDevType.priceMult || 1)) / 10) * 10;
     const sliderMax = Math.max(2000, Math.round((effMax * 2.2) / 100) * 100);
     $('cr-price-slider').max = sliderMax;
-    $('cr-slider-max-label').textContent = '$' + sliderMax + '+';
+    if ($('cr-slider-max-label')) {
+      $('cr-slider-max-label').textContent = '$' + sliderMax + '+';
+    }
     $('cr-segment-hint').textContent = curSeg.desc + (curSeg.priorityLabel ? ' • ' + curSeg.priorityLabel : '');
     $('cr-ideal-range').textContent = 'Оптимум: $' + effMin + '–$' + effMax;
 

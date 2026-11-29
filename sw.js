@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smartphone-business-v5';
+const CACHE_NAME = 'smartphone-business-v6';
 const ASSETS = [
   './',
   './index.html',
@@ -69,31 +69,22 @@ self.addEventListener('fetch', function (event) {
 
   event.respondWith(
     caches.open(CACHE_NAME).then(function (cache) {
-      return cache.match(req, { ignoreSearch: true }).then(function (cached) {
-        const networkPromise = fetch(req)
-          .then(function (networkRes) {
-            if (networkRes && networkRes.status === 200) {
-              cache.put(req, networkRes.clone());
-            }
-            return networkRes;
-          })
-          .catch(function () {
-            return null;
-          });
-
-        if (cached) {
-          event.waitUntil(networkPromise);
-          return cached;
-        }
-
-        return networkPromise.then(function (res) {
-          if (res) return res;
-          if (req.mode === 'navigate') {
-            return cache.match('./index.html', { ignoreSearch: true });
+      return fetch(req)
+        .then(function (networkRes) {
+          if (networkRes && networkRes.status === 200) {
+            cache.put(req, networkRes.clone());
           }
-          return new Response('', { status: 504, statusText: 'Offline' });
+          return networkRes;
+        })
+        .catch(function () {
+          return cache.match(req, { ignoreSearch: true }).then(function (cached) {
+            if (cached) return cached;
+            if (req.mode === 'navigate') {
+              return cache.match('./index.html', { ignoreSearch: true });
+            }
+            return new Response('', { status: 504, statusText: 'Offline' });
+          });
         });
-      });
     })
   );
 });
