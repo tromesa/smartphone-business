@@ -921,6 +921,30 @@ window.PhoneTycoon.Engine = (function () {
     }
   }
 
+  function exportSaveJson() {
+    try {
+      const raw = state ? JSON.stringify(state, null, 2) : localStorage.getItem(SAVE_KEY);
+      return raw || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function importSaveJson(jsonStr) {
+    try {
+      const parsed = JSON.parse(jsonStr);
+      if (!parsed || typeof parsed.companyName !== 'string' || typeof parsed.cash !== 'number') {
+        return { ok: false, error: 'Невірний формат файлу збереження.' };
+      }
+      localStorage.setItem(SAVE_KEY, JSON.stringify(parsed));
+      loadGame();
+      emit('toast', { text: 'Збереження успішно імпортовано!', type: 'success' });
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: 'Не вдалося прочитати файл збереження.' };
+    }
+  }
+
   function setSpeed(speed) {
     if (!state) return;
     if (speed === 0) {
@@ -1413,6 +1437,8 @@ window.PhoneTycoon.Engine = (function () {
     hasSave: hasSave,
     getSaveSummary: getSaveSummary,
     loadGame: loadGame,
+    exportSaveJson: exportSaveJson,
+    importSaveJson: importSaveJson,
     setSpeed: setSpeed,
     togglePause: togglePause,
     renameCompany: renameCompany,

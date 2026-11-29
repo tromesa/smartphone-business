@@ -59,6 +59,7 @@
       </div>
 
       <div class="controls-group">
+        <span id="hud-offline-badge" class="offline-badge hidden" title="Статус офлайн-режиму">✈️ Офлайн</span>
         <div class="date-pill" id="hud-date">2015 • Кв. 1 • Тиж. 1</div>
         <div class="speed-controls" role="group" aria-label="Швидкість часу">
           <button class="speed-btn" data-speed="0" id="btn-speed-0" title="Пауза (Пробіл)">⏸</button>
@@ -211,6 +212,18 @@
 
         <div class="info-box">
           <strong>Стартові умови:</strong> бюджет <strong>$25,000</strong>, невеликий гараж на 2 робочі місця, рік <strong>2015</strong>. Проєктуйте телефони, досліджуйте технології та перемагайте конкурентів.
+        </div>
+
+        <div class="offline-box">
+          <div class="offline-status-row">
+            <span id="offline-status-text" class="muted-text">✓ Гра працює локально та зберігає прогрес на пристрої</span>
+            <button type="button" id="btn-install-pwa" class="btn btn-primary btn-sm hidden">📲 Встановити</button>
+          </div>
+          <div class="offline-actions-row">
+            <button type="button" id="btn-export-save" class="btn btn-secondary btn-sm">⬇️ Експорт збереження</button>
+            <button type="button" id="btn-import-save" class="btn btn-secondary btn-sm">⬆️ Імпорт збереження</button>
+            <input type="file" id="input-import-save" accept=".json,application/json" class="hidden">
+          </div>
         </div>
       </div>
       <div class="modal-footer">
@@ -740,7 +753,16 @@
   <script>
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./sw.js').catch(function () {});
+        navigator.serviceWorker.register('./sw.js').then(function (reg) {
+          if (reg.active && window.PhoneTycoon && window.PhoneTycoon.UI && window.PhoneTycoon.UI.setOfflineCached) {
+            window.PhoneTycoon.UI.setOfflineCached(true);
+          }
+        }).catch(function () {});
+        navigator.serviceWorker.addEventListener('message', function (e) {
+          if (e.data && e.data.type === 'OFFLINE_READY' && window.PhoneTycoon && window.PhoneTycoon.UI && window.PhoneTycoon.UI.setOfflineCached) {
+            window.PhoneTycoon.UI.setOfflineCached(true);
+          }
+        });
       });
     }
   </script>

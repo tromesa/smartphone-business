@@ -19,6 +19,43 @@ window.PhoneTycoon.UI = (function () {
   let releasePreviewMode = 'phone'; // 'phone' | 'box'
   let lastReleasePayload = null;
   let boxDraft = null;
+  let deferredInstallPrompt = null;
+  let offlineCached = false;
+
+  function updateOfflineStatusUI() {
+    const isOnline = navigator.onLine !== false;
+    const badge = $('hud-offline-badge');
+    const statusText = $('offline-status-text');
+    if (badge) {
+      if (!isOnline) {
+        badge.textContent = '✈️ Офлайн';
+        badge.className = 'offline-badge';
+        badge.classList.remove('hidden');
+      } else if (offlineCached) {
+        badge.textContent = '✓ Офлайн готово';
+        badge.className = 'offline-badge ready';
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+    if (statusText) {
+      if (!isOnline) {
+        statusText.textContent = '✈️ Офлайн-режим: гра працює повністю без інтернету';
+      } else if (offlineCached) {
+        statusText.textContent = '✓ Гру збережено в кеші — можна грати без інтернету';
+      } else if (location.protocol === 'file:') {
+        statusText.textContent = '✓ Локальний файл — працює повністю без інтернету';
+      } else {
+        statusText.textContent = '✓ Прогрес зберігається локально на пристрої';
+      }
+    }
+  }
+
+  function setOfflineCached(val) {
+    offlineCached = !!val;
+    updateOfflineStatusUI();
+  }
 
   // Logo Modal State
   let logoModalContext = 'game'; // 'start' | 'game'
@@ -1682,6 +1719,7 @@ window.PhoneTycoon.UI = (function () {
     }
 
     $('btn-close-start').classList.toggle('hidden', !canCancel);
+    updateOfflineStatusUI();
     openModal('modal-start');
   }
 
@@ -1885,6 +1923,70 @@ window.PhoneTycoon.UI = (function () {
         closeModal('modal-start');
         OfficeRenderer.init($('officeCanvas'), Engine.getState);
       }
+    });
+
+    // Offline PWA install & save export/import
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if ($('btn-install-pwa')) $('btn-install-pwa').classList.remove('hidden');
+    });
+    window.addEventListener('appinstalled', function () {
+      deferredInstallPrompt = null;
+      if ($('btn-install-pwa')) $('btn-install-pwa').classList.add('hidden');
+      setOfflineCached(true);
+      showToast('Гру встановлено на пристрій!', 'success');
+    });
+    window.addEventListener('online', updateOfflineStatusUI);
+    window.addEventListener('offline', updateOfflineStatusUI);
+
+    $('btn-install-pwa').addEventListener('click', function () {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      deferredInstallPrompt.userChoice.then(function () {
+        deferredInstallPrompt = null;
+        $('btn-install-pwa').classList.add('hidden');
+      }).catch(function () {});
+    });
+
+    $('btn-export-save').addEventListener('click', function () {
+      const json = Engine.exportSaveJson();
+      if (!json) {
+        showToast('Немає збереженої гри для експорту.', 'warn');
+        return;
+      }
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'smartphone-business-save.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Файл збереження завантажено!', 'success');
+    });
+
+    $('btn-import-save').addEventListener('click', function () {
+      $('input-import-save').click();
+    });
+    $('input-import-save').addEventListener('change', function (e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        const res = Engine.importSaveJson(reader.result);
+        if (res.ok) {
+          Audio.play('launch');
+          closeModal('modal-start');
+          OfficeRenderer.init($('officeCanvas'), Engine.getState);
+        } else {
+          Audio.play('error');
+          showToast(res.error, 'error');
+        }
+        $('input-import-save').value = '';
+      };
+      reader.readAsText(file);
     });
 
     // Rename
@@ -2202,12 +2304,14 @@ window.PhoneTycoon.UI = (function () {
   function init() {
     bindEvents();
     bindEngineEvents();
+    updateOfflineStatusUI();
     showStartModal(false);
   }
 
   document.addEventListener('DOMContentLoaded', init);
 
   return {
-    init: init
+    init: init,
+    setOfflineCached: setOfflineCached
   };
 })();
