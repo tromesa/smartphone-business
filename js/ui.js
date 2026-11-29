@@ -28,6 +28,9 @@ window.PhoneTycoon.UI = (function () {
   let woSelectedPoint = { x: 0.565, y: 0.295 };
   let woRenamingId = null;
   let activeNewsFilter = 'all';
+  let activeFriendsSubtab = 'friends';
+  let selectedAllyIcon = '🛡️';
+  let selectedAllyFocus = 'sales';
 
   function normalizeNewsItem(item, s) {
     if (item && typeof item === 'object' && item.headline) return item;
@@ -498,6 +501,31 @@ window.PhoneTycoon.UI = (function () {
     if ($('hud-friends-count-badge') && Engine.getPlayerProfile) {
       const prof = Engine.getPlayerProfile();
       $('hud-friends-count-badge').textContent = String((prof && prof.friends) ? prof.friends.length : 0);
+    }
+
+    // 2-Player Hotseat Turn Banner
+    const coopBar = $('coop-turn-bar');
+    if (coopBar && Engine.getCoopStatus) {
+      const coop = Engine.getCoopStatus();
+      if (coop && coop.active && coop.players && coop.players.length === 2) {
+        coopBar.classList.remove('hidden');
+        const curP = coop.players[coop.activePlayerIdx];
+        const p1 = coop.players[0];
+        const p2 = coop.players[1];
+        if ($('coop-active-badge')) {
+          $('coop-active-badge').textContent = '🎮 Хід: ' + curP.nick + ' (' + curP.companyName + ')';
+        }
+        if ($('coop-turn-weeks')) {
+          $('coop-turn-weeks').textContent = coop.weeksLeftInTurn <= 0
+            ? 'Хід завершено — передайте хід!'
+            : ('Залишилось ' + coop.weeksLeftInTurn + ' тиж.');
+        }
+        if ($('coop-score-mini')) {
+          $('coop-score-mini').textContent = p1.nick + ': ' + fmtMoney(p1.cash) + ' vs ' + p2.nick + ': ' + fmtMoney(p2.cash);
+        }
+      } else {
+        coopBar.classList.add('hidden');
+      }
     }
   }
 
@@ -2440,6 +2468,73 @@ window.PhoneTycoon.UI = (function () {
         });
       }
     }
+
+    // Friends / Alliance / Coop subtabs & controls
+    document.querySelectorAll('#friends-subtabs .chip-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        Audio.play('click');
+        activeFriendsSubtab = btn.getAttribute('data-fsub') || 'friends';
+        renderFriendsModal();
+      });
+    });
+    if ($('btn-create-alliance')) {
+      $('btn-create-alliance').addEventListener('click', function () {
+        const name = $('ally-name-input') ? $('ally-name-input').value : '';
+        const tag = $('ally-tag-input') ? $('ally-tag-input').value : '';
+        const res = Engine.createAlliance(name, tag, selectedAllyIcon, selectedAllyFocus);
+        if (res.ok) {
+          Audio.play('unlock');
+          if ($('ally-name-input')) $('ally-name-input').value = '';
+          if ($('ally-tag-input')) $('ally-tag-input').value = '';
+        } else {
+          Audio.play('error');
+          showToast(res.error, 'error');
+        }
+      });
+    }
+    if ($('btn-join-alliance')) {
+      $('btn-join-alliance').addEventListener('click', function () {
+        const code = $('ally-join-code-input') ? $('ally-join-code-input').value : '';
+        const res = Engine.joinAllianceByCode(code);
+        if (res.ok) {
+          Audio.play('unlock');
+          if ($('ally-join-code-input')) $('ally-join-code-input').value = '';
+        } else {
+          Audio.play('error');
+          showToast(res.error, 'error');
+        }
+      });
+    }
+    if ($('btn-start-coop')) {
+      $('btn-start-coop').addEventListener('click', function () {
+        const nick = $('coop-p2-nick') ? $('coop-p2-nick').value : '';
+        const comp = $('coop-p2-company') ? $('coop-p2-company').value : '';
+        const country = $('coop-p2-country') ? $('coop-p2-country').value : 'Польща';
+        const turns = $('coop-turns-select') ? parseInt($('coop-turns-select').value, 10) : 4;
+        const shareAlly = $('coop-share-ally') ? $('coop-share-ally').checked : true;
+        const res = Engine.startCoopHotseat(nick, comp, country, '#16a34a', turns, shareAlly);
+        if (res.ok) {
+          Audio.play('launch');
+          closeModal('modal-friends');
+        } else {
+          Audio.play('error');
+          showToast(res.error, 'error');
+        }
+      });
+    }
+    if ($('btn-coop-switch-turn')) {
+      $('btn-coop-switch-turn').addEventListener('click', function () {
+        const res = Engine.switchCoopTurn();
+        if (res.ok) Audio.play('launch');
+        else showToast(res.error, 'error');
+      });
+    }
+    if ($('btn-coop-stop')) {
+      $('btn-coop-stop').addEventListener('click', function () {
+        Audio.play('click');
+        Engine.stopCoopHotseat();
+      });
+    }
     if ($('btn-publish-pr')) {
       $('btn-publish-pr').addEventListener('click', function () {
         const headline = $('news-pr-input') ? $('news-pr-input').value : '';
@@ -3090,10 +3185,267 @@ window.PhoneTycoon.UI = (function () {
     renderFriendsModal();
   }
 
+  function renderAllianceSubtab(s, prof) {
+    const emptyEl = $('alliance-empty-view');
+    const activeEl = $('alliance-active-view');
+    if (!emptyEl || !activeEl) return;
+
+    const ally = s ? s.alliance : null;
+    emptyEl.classList.toggle('hidden', !!ally);
+    activeEl.classList.toggle('hidden', !ally);
+
+    if (!ally) {
+      // Icons & focuses pickers
+      const iconRow = $('ally-icon-row');
+      if (iconRow) {
+        iconRow.innerHTML = '';
+        (DATA.ALLIANCE_ICONS || ['🛡️', '⚡', '🚀']).forEach(function (ic) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'chip-btn' + (selectedAllyIcon === ic ? ' active' : '');
+          btn.textContent = ic;
+          btn.onclick = function () {
+            selectedAllyIcon = ic;
+            renderAllianceSubtab(s, prof);
+          };
+          iconRow.appendChild(btn);
+        });
+      }
+      const focusGrid = $('ally-focus-grid');
+      if (focusGrid) {
+        focusGrid.innerHTML = '';
+        (DATA.ALLIANCE_FOCUSES || []).forEach(function (f) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'ally-focus-card' + (selectedAllyFocus === f.id ? ' active' : '');
+          btn.innerHTML = '<strong>' + f.name + '</strong><div class="muted-text" style="font-size:11.5px;margin-top:2px">' + f.desc + '</div>';
+          btn.onclick = function () {
+            selectedAllyFocus = f.id;
+            renderAllianceSubtab(s, prof);
+          };
+          focusGrid.appendChild(btn);
+        });
+      }
+      if ($('btn-create-alliance')) {
+        $('btn-create-alliance').disabled = !s || s.cash < 5000;
+      }
+      return;
+    }
+
+    const bonuses = Engine.getAllianceBonuses ? Engine.getAllianceBonuses() : { rpBonus: 0, salesBoostPct: 0, unitCostDiscountPct: 0 };
+    const focusObj = (DATA.ALLIANCE_FOCUSES || []).find(function (f) { return f.id === ally.focus; });
+    const nextXp = ally.level >= 5 ? null : (ally.level * 100);
+    const lastW = typeof ally.lastProjectWeek === 'number' ? ally.lastProjectWeek : -10;
+    const waitW = s ? Math.max(0, 8 - (s.totalWeeks - lastW)) : 0;
+    const allyCode = Engine.exportAllianceCode ? Engine.exportAllianceCode() : '';
+
+    activeEl.innerHTML = '';
+
+    const banner = document.createElement('div');
+    banner.className = 'ally-banner-card';
+    banner.innerHTML =
+      '<div class="item-head">' +
+        '<div>' +
+          '<h3>' + (ally.icon || '🛡️') + ' [' + ally.tag + '] ' + ally.name + '</h3>' +
+          '<span class="muted-text">' + (focusObj ? focusObj.name : '') + ' • Рівень <strong>' + ally.level + '/5</strong>' + (nextXp ? (' (XP: ' + (ally.xp || 0) + '/' + nextXp + ')') : ' (Макс.)') + '</span>' +
+        '</div>' +
+        '<span class="badge badge-good">Казна: ' + fmtMoney(ally.treasury || 0) + '</span>' +
+      '</div>' +
+      '<div class="item-meta">' +
+        '<span>Продажі: <strong>+' + bonuses.salesBoostPct + '%</strong></span>' +
+        '<span>R&amp;D: <strong>+' + bonuses.rpBonus + ' RP/тиж</strong></span>' +
+        '<span>Знижка на деталі: <strong>-' + bonuses.unitCostDiscountPct + '%</strong></span>' +
+        '<span>Учасників: <strong>' + (ally.members || []).length + '</strong></span>' +
+      '</div>' +
+      '<input type="text" id="ally-code-box" class="friends-code-input" readonly value="' + allyCode + '" title="Код запрошення в альянс">';
+
+    const actRow = document.createElement('div');
+    actRow.className = 'item-actions';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-secondary btn-sm';
+    copyBtn.textContent = '📋 Код альянсу';
+    copyBtn.onclick = function () {
+      const box = $('ally-code-box');
+      if (box) box.select();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(allyCode).then(function () {
+          showToast('Код альянсу скопійовано!', 'success');
+        }).catch(function () {
+          try { document.execCommand('copy'); } catch (e) {}
+          showToast('Код виділено — натисніть Ctrl+C.', 'info');
+        });
+      } else {
+        try { document.execCommand('copy'); } catch (e) {}
+        showToast('Код альянсу готовий у полі.', 'success');
+      }
+    };
+    actRow.appendChild(copyBtn);
+
+    const contribBtn = document.createElement('button');
+    contribBtn.type = 'button';
+    contribBtn.className = 'btn btn-secondary btn-sm';
+    contribBtn.disabled = !s || s.cash < 3000;
+    contribBtn.textContent = '💰 Внести $3,000 (+35 XP)';
+    contribBtn.onclick = function () {
+      const res = Engine.contributeToAlliance(3000);
+      if (res.ok) Audio.play('coin');
+      else showToast(res.error, 'error');
+    };
+    actRow.appendChild(contribBtn);
+
+    const projBtn = document.createElement('button');
+    projBtn.type = 'button';
+    projBtn.className = 'btn btn-primary btn-sm';
+    projBtn.disabled = !s || waitW > 0 || ((ally.treasury || 0) + s.cash < 4000);
+    projBtn.textContent = waitW > 0 ? ('Саміт (' + waitW + ' тиж.)') : '🚀 Спільний саміт ($4,000)';
+    projBtn.onclick = function () {
+      const res = Engine.launchAllianceProject();
+      if (res.ok) Audio.play('unlock');
+      else {
+        Audio.play('error');
+        showToast(res.error, 'error');
+      }
+    };
+    actRow.appendChild(projBtn);
+
+    const leaveBtn = document.createElement('button');
+    leaveBtn.type = 'button';
+    leaveBtn.className = 'btn btn-danger-outline btn-sm';
+    leaveBtn.textContent = 'Вийти';
+    leaveBtn.onclick = function () {
+      Audio.play('click');
+      Engine.leaveAlliance();
+    };
+    actRow.appendChild(leaveBtn);
+
+    banner.appendChild(actRow);
+    activeEl.appendChild(banner);
+
+    // Members
+    const memTitle = document.createElement('h4');
+    memTitle.textContent = 'Учасники альянсу (' + (ally.members || []).length + ')';
+    activeEl.appendChild(memTitle);
+
+    (ally.members || []).forEach(function (m) {
+      const mc = document.createElement('div');
+      mc.className = 'item-card';
+      mc.innerHTML =
+        '<div class="item-head">' +
+          '<div><strong>' + m.nick + '</strong> <span class="muted-text">• ' + (m.company || 'Tech') + '</span></div>' +
+          (m.isSelf ? '<span class="badge badge-good">Ви</span>' : '<span class="badge badge-info">Учасник</span>') +
+        '</div>';
+      activeEl.appendChild(mc);
+    });
+
+    // Friends eligible to invite
+    const invitable = (prof.friends || []).filter(function (f) {
+      return !(ally.members || []).some(function (m) { return m.id === f.id || m.nick.toLowerCase() === f.nick.toLowerCase(); });
+    });
+    if (invitable.length > 0) {
+      const invTitle = document.createElement('h4');
+      invTitle.textContent = 'Запросити друзів в альянс';
+      activeEl.appendChild(invTitle);
+      invitable.forEach(function (f) {
+        const ic = document.createElement('div');
+        ic.className = 'item-card';
+        ic.innerHTML =
+          '<div class="item-head">' +
+            '<div><strong>' + f.nick + '</strong> <span class="muted-text">• ' + f.company + '</span></div>' +
+            '<button type="button" class="btn btn-primary btn-sm">+ Запросити</button>' +
+          '</div>';
+        ic.querySelector('button').onclick = function () {
+          const res = Engine.inviteFriendToAlliance(f.id);
+          if (res.ok) Audio.play('unlock');
+          else showToast(res.error, 'error');
+        };
+        activeEl.appendChild(ic);
+      });
+    }
+  }
+
+  function renderCoopSubtab() {
+    const setupEl = $('coop-setup-view');
+    const activeEl = $('coop-active-view');
+    if (!setupEl || !activeEl) return;
+
+    const coop = Engine.getCoopStatus ? Engine.getCoopStatus() : { active: false };
+    setupEl.classList.toggle('hidden', !!coop.active);
+    activeEl.classList.toggle('hidden', !coop.active);
+
+    if (!coop.active) return;
+
+    activeEl.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'card-subtle';
+    head.innerHTML =
+      '<div class="summary-row"><span>Поточний хід:</span><strong>🎮 ' + coop.players[coop.activePlayerIdx].nick + ' (' + coop.players[coop.activePlayerIdx].companyName + ')</strong></div>' +
+      '<div class="summary-row"><span>До зміни ходу:</span><strong>' + coop.weeksLeftInTurn + ' з ' + coop.turnsPerSwitch + ' тиж.</strong></div>';
+    activeEl.appendChild(head);
+
+    const grid = document.createElement('div');
+    grid.className = 'coop-vs-grid';
+    coop.players.forEach(function (p, idx) {
+      const isAct = idx === coop.activePlayerIdx;
+      const card = document.createElement('div');
+      card.className = 'coop-player-card' + (isAct ? ' active-turn' : '');
+      card.innerHTML =
+        '<div class="item-head">' +
+          '<h4>' + p.nick + '</h4>' +
+          (isAct ? '<span class="badge badge-good">Зараз грає</span>' : '<span class="badge badge-info">Очікує</span>') +
+        '</div>' +
+        '<div class="muted-text" style="margin-bottom:6px">' + p.companyName + ' • ' + p.country + (p.allianceName ? (' • ' + p.allianceName) : '') + '</div>' +
+        '<div class="item-meta">' +
+          '<span>Гроші: <strong>' + fmtMoney(p.cash) + '</strong></span>' +
+          '<span>Продано: <strong>' + p.sold.toLocaleString('en-US') + ' шт.</strong></span>' +
+          '<span>Фанати: <strong>' + p.fans + '</strong></span>' +
+          '<span>Реп.: <strong>' + p.rep + '/100</strong></span>' +
+        '</div>';
+      grid.appendChild(card);
+    });
+    activeEl.appendChild(grid);
+
+    const actions = document.createElement('div');
+    actions.className = 'item-actions';
+    const swBtn = document.createElement('button');
+    swBtn.type = 'button';
+    swBtn.className = 'btn btn-primary';
+    swBtn.textContent = 'Передати хід гравцю ' + coop.players[1 - coop.activePlayerIdx].nick + ' →';
+    swBtn.onclick = function () {
+      const res = Engine.switchCoopTurn();
+      if (res.ok) Audio.play('launch');
+    };
+    const stopBtn = document.createElement('button');
+    stopBtn.type = 'button';
+    stopBtn.className = 'btn btn-danger-outline';
+    stopBtn.textContent = 'Завершити гру вдвох';
+    stopBtn.onclick = function () {
+      Audio.play('click');
+      Engine.stopCoopHotseat();
+    };
+    actions.appendChild(swBtn);
+    actions.appendChild(stopBtn);
+    activeEl.appendChild(actions);
+  }
+
   function renderFriendsModal() {
     if (!$('modal-friends')) return;
     const prof = Engine.getPlayerProfile();
     const s = Engine.getState();
+
+    document.querySelectorAll('#friends-subtabs .chip-btn').forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-fsub') === activeFriendsSubtab);
+    });
+    if ($('friends-pane-list')) $('friends-pane-list').classList.toggle('hidden', activeFriendsSubtab !== 'friends');
+    if ($('friends-pane-alliance')) $('friends-pane-alliance').classList.toggle('hidden', activeFriendsSubtab !== 'alliance');
+    if ($('friends-pane-coop')) $('friends-pane-coop').classList.toggle('hidden', activeFriendsSubtab !== 'coop');
+
+    if (activeFriendsSubtab === 'alliance') {
+      renderAllianceSubtab(s, prof);
+    } else if (activeFriendsSubtab === 'coop') {
+      renderCoopSubtab();
+    }
 
     if ($('friends-my-nick')) {
       $('friends-my-nick').textContent = '👤 ' + (prof.nick || 'Гравець') + (prof.tag ? '#' + prof.tag : '');
@@ -3186,6 +3538,18 @@ window.PhoneTycoon.UI = (function () {
           }
         };
         actRow.appendChild(collabBtn);
+
+        if (s && s.alliance && !(s.alliance.members || []).some(function (m) { return m.id === item.id || m.nick.toLowerCase() === item.nick.toLowerCase(); })) {
+          const allyInvBtn = document.createElement('button');
+          allyInvBtn.className = 'btn btn-secondary btn-sm';
+          allyInvBtn.textContent = '🛡️ В альянс';
+          allyInvBtn.onclick = function () {
+            const res = Engine.inviteFriendToAlliance(item.id);
+            if (res.ok) Audio.play('unlock');
+            else showToast(res.error, 'error');
+          };
+          actRow.appendChild(allyInvBtn);
+        }
 
         const giftBtn = document.createElement('button');
         giftBtn.className = 'btn btn-secondary btn-sm';

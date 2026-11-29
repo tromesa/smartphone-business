@@ -80,6 +80,19 @@
       <button type="button" id="btn-open-news" class="btn btn-secondary btn-sm">Усі новини</button>
     </div>
 
+    <!-- 2-Player Hotseat Turn Banner -->
+    <div id="coop-turn-bar" class="coop-turn-bar card hidden">
+      <div class="coop-bar-left">
+        <span id="coop-active-badge" class="badge badge-good">🎮 Хід: Гравець 1</span>
+        <span id="coop-turn-weeks" class="muted-text">Залишилось 4 тиж.</span>
+        <span id="coop-score-mini" class="muted-text"></span>
+      </div>
+      <div class="coop-bar-actions">
+        <button type="button" id="btn-coop-switch-turn" class="btn btn-primary btn-sm">Передати хід →</button>
+        <button type="button" id="btn-coop-stop" class="btn btn-danger-outline btn-sm">Завершити 2P</button>
+      </div>
+    </div>
+
     <!-- Main Workspace -->
     <main class="workspace">
       <!-- Left Column: Office Canvas + Active Sales -->
@@ -129,7 +142,7 @@
             🌍 Офіси у світі <span id="hud-offices-count-badge" class="office-count-badge">1</span>
           </button>
           <button id="btn-open-friends" class="btn btn-secondary">
-            👥 Друзі <span id="hud-friends-count-badge" class="office-count-badge">0</span>
+            👥 Друзі / Альянс <span id="hud-friends-count-badge" class="office-count-badge">0</span>
           </button>
           <button id="btn-open-bank" class="btn btn-secondary">
             🏦 Банк <span id="hud-debt-badge" class="debt-badge hidden"></span>
@@ -865,34 +878,125 @@
     </div>
   </div>
 
-  <!-- Friends Modal -->
+  <!-- Friends, Alliances & 2P Co-op Modal -->
   <div id="modal-friends" class="modal-backdrop hidden">
     <div class="modal modal-lg">
       <div class="modal-header">
         <div>
-          <h2>👥 Друзі та рейтинг компаній</h2>
-          <p class="muted-text">Додавайте друзів за ніком або кодом, робіть колаборації й порівнюйте успіхи</p>
+          <h2>👥 Друзі, Альянси та Гра вдвох</h2>
+          <p class="muted-text">Додавайте друзів, об’єднуйтесь в альянси або грайте вдвох на одному екрані</p>
         </div>
         <button id="btn-close-friends" class="close-btn" aria-label="Закрити">✕</button>
       </div>
       <div class="modal-body friends-modal-body">
-        <div class="card-subtle friends-my-profile">
-          <div class="friends-profile-head">
-            <div>
-              <strong id="friends-my-nick">Гравець#0000</strong>
-              <p id="friends-my-stats" class="muted-text"></p>
+        <div id="friends-subtabs" class="chip-row">
+          <button type="button" class="chip-btn active" data-fsub="friends">👥 Друзі</button>
+          <button type="button" class="chip-btn" data-fsub="alliance">🛡️ Альянси</button>
+          <button type="button" class="chip-btn" data-fsub="coop">🎮 Гра з другом</button>
+        </div>
+
+        <!-- Subtab 1: Friends -->
+        <div id="friends-pane-list" class="friends-pane">
+          <div class="card-subtle friends-my-profile">
+            <div class="friends-profile-head">
+              <div>
+                <strong id="friends-my-nick">Гравець#0000</strong>
+                <p id="friends-my-stats" class="muted-text"></p>
+              </div>
+              <button type="button" id="btn-copy-friend-code" class="btn btn-secondary btn-sm">📋 Скопіювати мій код друга</button>
             </div>
-            <button type="button" id="btn-copy-friend-code" class="btn btn-secondary btn-sm">📋 Скопіювати мій код друга</button>
+            <input type="text" id="friends-my-code-box" class="friends-code-input" readonly title="Ваш код друга — поділіться ним із друзями">
           </div>
-          <input type="text" id="friends-my-code-box" class="friends-code-input" readonly title="Ваш код друга — поділіться ним із друзями">
+
+          <div class="friends-add-row">
+            <input type="text" id="input-add-friend" placeholder="Введіть нік друга або вставте код SB-FRIEND-...">
+            <button type="button" id="btn-add-friend" class="btn btn-primary btn-sm">+ Додати друга</button>
+          </div>
+
+          <div id="friends-list" class="list-stack"></div>
         </div>
 
-        <div class="friends-add-row">
-          <input type="text" id="input-add-friend" placeholder="Введіть нік друга або вставте код SB-FRIEND-...">
-          <button type="button" id="btn-add-friend" class="btn btn-primary btn-sm">+ Додати друга</button>
+        <!-- Subtab 2: Alliances -->
+        <div id="friends-pane-alliance" class="friends-pane hidden">
+          <div id="alliance-empty-view" class="list-stack">
+            <div class="card-subtle">
+              <h4>🛡️ Створити власний альянс ($5,000)</h4>
+              <div class="form-row-inline" style="margin-top:8px">
+                <div class="form-group flex-1">
+                  <label for="ally-name-input">Назва альянсу</label>
+                  <input type="text" id="ally-name-input" maxlength="28" placeholder="Наприклад: UA Tech Union">
+                </div>
+                <div class="form-group" style="width:110px">
+                  <label for="ally-tag-input">Тег (до 5)</label>
+                  <input type="text" id="ally-tag-input" maxlength="5" placeholder="UAT">
+                </div>
+              </div>
+              <div class="form-group" style="margin-top:8px">
+                <label>Емблема альянсу</label>
+                <div id="ally-icon-row" class="chip-row"></div>
+              </div>
+              <div class="form-group" style="margin-top:8px">
+                <label>Спеціалізація альянсу</label>
+                <div id="ally-focus-grid" class="ally-focus-grid"></div>
+              </div>
+              <div style="margin-top:10px">
+                <button type="button" id="btn-create-alliance" class="btn btn-primary">🛡️ Створити альянс ($5,000)</button>
+              </div>
+            </div>
+
+            <div class="card-subtle">
+              <h4>🔗 Приєднатися за кодом альянсу</h4>
+              <div class="friends-add-row" style="margin-top:8px">
+                <input type="text" id="ally-join-code-input" placeholder="Вставте код SB-ALLY-...">
+                <button type="button" id="btn-join-alliance" class="btn btn-secondary btn-sm">Приєднатися</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="alliance-active-view" class="list-stack hidden"></div>
         </div>
 
-        <div id="friends-list" class="list-stack"></div>
+        <!-- Subtab 3: Play with Friend (2P Hotseat) -->
+        <div id="friends-pane-coop" class="friends-pane hidden">
+          <div id="coop-setup-view" class="card-subtle">
+            <h4>🎮 Гра вдвох на одному екрані (Почерговий режим)</h4>
+            <p class="muted-text" style="margin-top:4px">Ви та ваш друг керуєте власними компаніями по черзі кожні кілька тижнів, змагаєтесь за ринок або граєте в одному альянсі!</p>
+            <div class="form-row-inline" style="margin-top:10px">
+              <div class="form-group flex-1">
+                <label for="coop-p2-nick">Нік друга</label>
+                <input type="text" id="coop-p2-nick" maxlength="24" placeholder="Наприклад: MaxPro">
+              </div>
+              <div class="form-group flex-1">
+                <label for="coop-p2-company">Компанія друга</label>
+                <input type="text" id="coop-p2-company" maxlength="32" placeholder="Наприклад: MaxPhone">
+              </div>
+            </div>
+            <div class="form-row-inline" style="margin-top:8px">
+              <div class="form-group flex-1">
+                <label for="coop-p2-country">Країна друга</label>
+                <input type="text" id="coop-p2-country" maxlength="32" value="Польща" placeholder="Країна...">
+              </div>
+              <div class="form-group" style="width:170px">
+                <label for="coop-turns-select">Зміна ходу кожні</label>
+                <select id="coop-turns-select">
+                  <option value="2">2 тижні</option>
+                  <option value="4" selected>4 тижні</option>
+                  <option value="6">6 тижнів</option>
+                  <option value="8">8 тижнів</option>
+                </select>
+              </div>
+            </div>
+            <label class="checkbox-row" style="margin-top:10px">
+              <input type="checkbox" id="coop-share-ally" checked>
+              <span>Одразу об’єднати в спільному альянсі (якщо вже створений)</span>
+            </label>
+            <div style="margin-top:12px">
+              <button type="button" id="btn-start-coop" class="btn btn-primary">🎮 Почати гру вдвох</button>
+            </div>
+          </div>
+
+          <div id="coop-active-view" class="list-stack hidden"></div>
+        </div>
       </div>
     </div>
   </div>

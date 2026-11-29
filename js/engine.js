@@ -3,10 +3,12 @@ window.PhoneTycoon = window.PhoneTycoon || {};
 window.PhoneTycoon.Engine = (function () {
   const SAVE_KEY = 'phone_tycoon_ua_save_v1';
   const PROFILE_KEY = 'phoneTycoonPlayerProfile_v1';
+  const COOP_KEY = 'phone_tycoon_coop_v1';
   const DATA = window.PhoneTycoon.DATA;
 
   let state = null;
   let profileCache = null;
+  let coopSession = null;
   let tickTimer = null;
   let accumMs = 0;
   let lastFrameTs = 0;
@@ -488,6 +490,7 @@ window.PhoneTycoon.Engine = (function () {
       customBoxes: [],
       unlockedDeviceTypes: ['phone'],
       stores: [],
+      alliance: null,
       cash: 25000,
       debt: 0,
       rp: 10,
@@ -580,6 +583,10 @@ window.PhoneTycoon.Engine = (function () {
     }
 
     unitCost = Math.round(unitCost * (devType.unitCostMult || 1));
+    const allyBonus = getAllianceBonuses();
+    if (allyBonus.unitCostDiscountPct > 0) {
+      unitCost = Math.max(10, Math.round(unitCost * (1 - allyBonus.unitCostDiscountPct / 100)));
+    }
     devCost = Math.round((devCost * (seg.devCostMult || 1) * (devType.devCostMult || 1)) / 50) * 50;
     baseWeeks = baseWeeks * (seg.devWeeksMult || 1) * (devType.devWeeksMult || 1);
 
@@ -646,9 +653,36 @@ window.PhoneTycoon.Engine = (function () {
     return speed;
   }
 
+  function getAllianceBonuses() {
+    if (!state || !state.alliance) {
+      return { rpBonus: 0, salesBoostPct: 0, unitCostDiscountPct: 0 };
+    }
+    const ally = state.alliance;
+    const lvl = Math.max(1, Math.min(5, ally.level || 1));
+    const lvlMult = 1 + (lvl - 1) * 0.25;
+    const membersCount = (ally.members || []).length;
+    let rpBonus = 0;
+    let salesBoostPct = lvl * 2;
+    let unitCostDiscountPct = 0;
+
+    if (ally.focus === 'rd') {
+      rpBonus = Math.round((2 + membersCount * 0.8) * lvlMult * 10) / 10;
+    } else if (ally.focus === 'sales') {
+      salesBoostPct += Math.round((8 + membersCount * 4) * lvlMult);
+    } else if (ally.focus === 'supply') {
+      unitCostDiscountPct = Math.min(25, Math.round((8 + membersCount * 2) * lvlMult));
+    }
+
+    return {
+      rpBonus: rpBonus,
+      salesBoostPct: salesBoostPct,
+      unitCostDiscountPct: unitCostDiscountPct
+    };
+  }
+
   function getRpPerWeek() {
     if (!state) return 1.5;
-    let rpGain = 1.5 + getWorldOfficesSummary().rpBonus;
+    let rpGain = 1.5 + getWorldOfficesSummary().rpBonus + getAllianceBonuses().rpBonus;
     for (let i = 0; i < state.employees.length; i++) {
       const emp = state.employees[i];
       if (emp.role === 'researcher') {
@@ -919,7 +953,8 @@ window.PhoneTycoon.Engine = (function () {
     const mktTeamBonus = getMarketingBonus();
     const storeStats = getStoresSummary();
     const woStats = getWorldOfficesSummary();
-    const totalRetailSalesMult = 1 + (storeStats.salesBoostPct + woStats.salesBoostPct) / 100;
+    const allyStats = getAllianceBonuses();
+    const totalRetailSalesMult = 1 + (storeStats.salesBoostPct + woStats.salesBoostPct + allyStats.salesBoostPct) / 100;
 
     const baseFirstWeek =
       hw.seg.baseDemand * (hw.devType.demandMult || 1) * 0.35 * ratingFactor * 1.35 * trendMult *
@@ -1091,7 +1126,8 @@ window.PhoneTycoon.Engine = (function () {
     const marketingBonus = getMarketingBonus();
     const storeStats = getStoresSummary();
     const woStats = getWorldOfficesSummary();
-    const storeSalesMult = 1 + (storeStats.salesBoostPct + woStats.salesBoostPct) / 100;
+    const allyStats = getAllianceBonuses();
+    const storeSalesMult = 1 + (storeStats.salesBoostPct + woStats.salesBoostPct + allyStats.salesBoostPct) / 100;
 
     const trendObj = findById(DATA.TRENDS, state.currentTrend.trendId) || DATA.TRENDS[0];
     let weeklyRevenue = 0;
@@ -1257,6 +1293,17 @@ window.PhoneTycoon.Engine = (function () {
       saveGame(true);
     }
 
+    // 10b. 2-Player Hotseat Turn Tracking
+    if (coopSession && coopSession.active) {
+      coopSession.weeksLeftInTurn = Math.max(0, (coopSession.weeksLeftInTurn || 1) - 1);
+      coopSession.players[coopSession.activePlayerIdx].state = state;
+      try { localStorage.setItem(COOP_KEY, JSON.stringify(coopSession)); } catch (e) {}
+      if (coopSession.weeksLeftInTurn <= 0) {
+        state.paused = true;
+        emit('toast', { text: '⏳ Хід завершено! Натисніть «Передати хід» для наступного гравця.', type: 'info' });
+      }
+    }
+
     // 11. Bankruptcy check (below -$15,000)
     if (state.cash < -15000) {
       state.bankrupt = true;
@@ -1412,6 +1459,8 @@ window.PhoneTycoon.Engine = (function () {
 
   // Public Actions
   function newGame(companyName, brandColor, logoObj, hqCountry) {
+    coopSession = null;
+    try { localStorage.removeItem(COOP_KEY); } catch (e) {}
     state = createInitialState(companyName, brandColor, logoObj, hqCountry);
     accumMs = 0;
     saveGame(true);
@@ -1479,6 +1528,9 @@ window.PhoneTycoon.Engine = (function () {
       }
       if (!state.stores) {
         state.stores = [];
+      }
+      if (state.alliance === undefined) {
+        state.alliance = null;
       }
       if (!state.hqCountry) {
         state.hqCountry = 'Україна';
@@ -2187,6 +2239,335 @@ window.PhoneTycoon.Engine = (function () {
     return { ok: true };
   }
 
+  // ---- ALLIANCES & 2-PLAYER HOTSEAT CO-OP ----
+  function syncCoopAlliance() {
+    if (!coopSession || !coopSession.active || !state) return;
+    const otherIdx = 1 - coopSession.activePlayerIdx;
+    const otherP = coopSession.players[otherIdx];
+    if (!otherP || !otherP.state) return;
+    coopSession.players[coopSession.activePlayerIdx].state = state;
+    if (state.alliance && otherP.state.alliance && state.alliance.id === otherP.state.alliance.id) {
+      otherP.state.alliance = JSON.parse(JSON.stringify(state.alliance));
+    }
+    try { localStorage.setItem(COOP_KEY, JSON.stringify(coopSession)); } catch (e) {}
+  }
+
+  function addAllianceXp(ally, amount) {
+    if (!ally) return;
+    ally.xp = (ally.xp || 0) + amount;
+    while (ally.level < 5 && ally.xp >= ally.level * 100) {
+      ally.xp -= ally.level * 100;
+      ally.level += 1;
+    }
+  }
+
+  function createAlliance(name, tag, icon, focus) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    if (state.alliance) return { ok: false, error: 'Ви вже перебуваєте в альянсі.' };
+    const cleanName = String(name == null ? '' : name).trim().slice(0, 28);
+    if (cleanName.length < 2) return { ok: false, error: 'Введіть назву альянсу (мін. 2 символи).' };
+    const cleanTag = String(tag == null ? '' : tag).trim().toUpperCase().replace(/[^A-Z0-9А-ЯІЇЄҐ]/g, '').slice(0, 5) || 'ALLY';
+    if (state.cash < 5000) return { ok: false, error: 'Потрібно $5,000 для створення альянсу.' };
+
+    const prof = loadPlayerProfile();
+    const myNick = state.playerNick || prof.nick || 'Ви';
+    const members = [{ id: 'self', nick: myNick, company: state.companyName, isSelf: true }];
+
+    if (coopSession && coopSession.active) {
+      const otherP = coopSession.players[1 - coopSession.activePlayerIdx];
+      if (otherP && otherP.state) {
+        members.push({ id: 'coop_' + (1 - coopSession.activePlayerIdx), nick: otherP.nick, company: otherP.state.companyName, isSelf: false });
+      }
+    }
+
+    state.cash -= 5000;
+    state.alliance = {
+      id: 'ally_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      name: cleanName,
+      tag: cleanTag,
+      icon: icon || '🛡️',
+      focus: focus || 'sales',
+      level: 1,
+      xp: 0,
+      treasury: 0,
+      lastProjectWeek: -10,
+      members: members
+    };
+
+    if (coopSession && coopSession.active) {
+      const otherP = coopSession.players[1 - coopSession.activePlayerIdx];
+      if (otherP && otherP.state && !otherP.state.alliance) {
+        otherP.state.alliance = JSON.parse(JSON.stringify(state.alliance));
+      }
+      syncCoopAlliance();
+    }
+
+    addNews(state.companyName + ' заснувала альянс [' + cleanTag + '] ' + cleanName + '!', {
+      category: 'company',
+      outlet: 'БізнесВісник',
+      body: 'Новий технологічний союз об’єднує компанії для спільного прориву.',
+      impact: 'Створено альянс'
+    });
+    saveGame(true);
+    emit('toast', { text: (icon || '🛡️') + ' Створено альянс [' + cleanTag + '] ' + cleanName + '!', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function inviteFriendToAlliance(friendId) {
+    if (!state || !state.alliance) return { ok: false, error: 'Спочатку створіть або приєднайтеся до альянсу.' };
+    const prof = loadPlayerProfile();
+    const friend = prof.friends.find(function (f) { return f.id === friendId; });
+    if (!friend) return { ok: false, error: 'Друга не знайдено.' };
+    const exists = state.alliance.members.some(function (m) {
+      return m.id === friend.id || m.nick.toLowerCase() === friend.nick.toLowerCase();
+    });
+    if (exists) return { ok: false, error: friend.nick + ' уже в альянсі.' };
+
+    state.alliance.members.push({
+      id: friend.id,
+      nick: friend.nick,
+      company: friend.company || (friend.nick + ' Tech'),
+      isSelf: false
+    });
+    addAllianceXp(state.alliance, 20);
+    syncCoopAlliance();
+
+    addNews(friend.nick + ' (' + friend.company + ') приєднався до альянсу [' + state.alliance.tag + '] ' + state.alliance.name + '!', {
+      category: 'company',
+      outlet: 'TechUA',
+      impact: '+20 XP альянсу'
+    });
+    saveGame(true);
+    emit('toast', { text: friend.nick + ' прийняв запрошення в альянс!', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function exportAllianceCode() {
+    if (!state || !state.alliance) return '';
+    const json = JSON.stringify(state.alliance);
+    return 'SB-ALLY-' + btoa(unescape(encodeURIComponent(json)));
+  }
+
+  function joinAllianceByCode(rawCode) {
+    if (!state) return { ok: false, error: 'Гра не запущена.' };
+    const raw = String(rawCode == null ? '' : rawCode).trim();
+    if (raw.indexOf('SB-ALLY-') !== 0) {
+      return { ok: false, error: 'Вставте коректний код альянсу (починається з SB-ALLY-).' };
+    }
+    try {
+      const b64 = raw.slice('SB-ALLY-'.length).trim();
+      const parsed = JSON.parse(decodeURIComponent(escape(atob(b64))));
+      if (!parsed || !parsed.name || !parsed.tag) {
+        return { ok: false, error: 'Невірний код альянсу.' };
+      }
+      const prof = loadPlayerProfile();
+      const myNick = state.playerNick || prof.nick || 'Ви';
+      const members = Array.isArray(parsed.members) ? parsed.members.slice() : [];
+      const alreadyIn = members.some(function (m) { return m.nick && m.nick.toLowerCase() === myNick.toLowerCase(); });
+      if (!alreadyIn) {
+        members.push({ id: 'self_' + Date.now(), nick: myNick, company: state.companyName, isSelf: true });
+      }
+      state.alliance = {
+        id: String(parsed.id || ('ally_' + Date.now())),
+        name: String(parsed.name).slice(0, 28),
+        tag: String(parsed.tag).slice(0, 5),
+        icon: String(parsed.icon || '🛡️'),
+        focus: String(parsed.focus || 'sales'),
+        level: Math.max(1, Math.min(5, Number(parsed.level) || 1)),
+        xp: Number(parsed.xp) || 0,
+        treasury: Number(parsed.treasury) || 0,
+        lastProjectWeek: typeof parsed.lastProjectWeek === 'number' ? parsed.lastProjectWeek : -10,
+        members: members
+      };
+      addNews(state.companyName + ' приєдналася до альянсу [' + state.alliance.tag + '] ' + state.alliance.name + '!', {
+        category: 'company',
+        outlet: 'БізнесВісник'
+      });
+      saveGame(true);
+      emit('toast', { text: 'Ви приєдналися до альянсу [' + state.alliance.tag + '] ' + state.alliance.name + '!', type: 'success' });
+      emit('stateChange', state);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: 'Не вдалося розпізнати код альянсу.' };
+    }
+  }
+
+  function contributeToAlliance(amount) {
+    if (!state || !state.alliance) return { ok: false, error: 'Немає активного альянсу.' };
+    const amt = Math.round(Number(amount) || 3000);
+    if (amt <= 0 || state.cash < amt) {
+      return { ok: false, error: 'Недостатньо коштів (потрібно $' + amt.toLocaleString('en-US') + ').' };
+    }
+    state.cash -= amt;
+    state.alliance.treasury = (state.alliance.treasury || 0) + amt;
+    addAllianceXp(state.alliance, 35);
+    state.reputation = Math.min(100, state.reputation + 1);
+    syncCoopAlliance();
+    saveGame(true);
+    emit('toast', { text: 'Внесено $' + amt.toLocaleString('en-US') + ' у казну альянсу (+35 XP)!', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function launchAllianceProject() {
+    if (!state || !state.alliance) return { ok: false, error: 'Немає активного альянсу.' };
+    const ally = state.alliance;
+    const lastW = typeof ally.lastProjectWeek === 'number' ? ally.lastProjectWeek : -10;
+    const diff = state.totalWeeks - lastW;
+    if (diff < 8) {
+      return { ok: false, error: 'Спільний саміт доступний через ' + (8 - diff) + ' тиж.' };
+    }
+    const cost = 4000;
+    const treas = ally.treasury || 0;
+    if (treas + state.cash < cost) {
+      return { ok: false, error: 'Потрібно $4,000 (з казни або бюджету компанії).' };
+    }
+    const fromTreas = Math.min(treas, cost);
+    const fromCash = cost - fromTreas;
+    ally.treasury = treas - fromTreas;
+    state.cash -= fromCash;
+    ally.lastProjectWeek = state.totalWeeks;
+
+    state.fans += 40;
+    state.rp += 6;
+    state.reputation = Math.min(100, state.reputation + 3);
+    for (let i = 0; i < state.phones.length; i++) {
+      if (state.phones[i].active) state.phones[i].hype += 15;
+    }
+    addAllianceXp(ally, 40);
+    syncCoopAlliance();
+
+    addNews('Альянс [' + ally.tag + '] ' + ally.name + ' провів глобальний техносаміт!', {
+      category: 'company',
+      outlet: 'GlobalTech Daily',
+      body: 'Учасники альянсу представили спільні інновації та підкорили пресу.',
+      impact: '+40 фанатів • +15 хайпу • +6 RP • +3 реп.'
+    });
+    saveGame(true);
+    emit('toast', { text: '🚀 Спільний саміт альянсу успішний! +40 фанатів, +6 RP, +15 хайпу.', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function leaveAlliance() {
+    if (!state || !state.alliance) return { ok: false, error: 'Немає активного альянсу.' };
+    const name = state.alliance.name;
+    state.alliance = null;
+    if (coopSession && coopSession.active) {
+      coopSession.players[coopSession.activePlayerIdx].state = state;
+      try { localStorage.setItem(COOP_KEY, JSON.stringify(coopSession)); } catch (e) {}
+    }
+    addNews(state.companyName + ' вийшла з альянсу «' + name + '».', { category: 'company', outlet: 'БізнесВісник' });
+    saveGame(true);
+    emit('toast', { text: 'Ви вийшли з альянсу «' + name + '».', type: 'info' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function getCoopStatus() {
+    if (!coopSession || !coopSession.active) return { active: false };
+    coopSession.players[coopSession.activePlayerIdx].state = state;
+    return {
+      active: true,
+      activePlayerIdx: coopSession.activePlayerIdx,
+      turnsPerSwitch: coopSession.turnsPerSwitch,
+      weeksLeftInTurn: coopSession.weeksLeftInTurn,
+      players: coopSession.players.map(function (p) {
+        const ps = p.state || {};
+        return {
+          nick: p.nick,
+          companyName: ps.companyName || 'Company',
+          country: ps.hqCountry || 'Україна',
+          color: ps.brandColor || '#2563eb',
+          cash: Math.round(ps.cash || 0),
+          fans: Math.round(ps.fans || 0),
+          sold: ps.totalPhonesSold || 0,
+          rep: ps.reputation || 15,
+          year: ps.year || 2015,
+          week: ps.week || 1,
+          allianceName: ps.alliance ? ('[' + ps.alliance.tag + '] ' + ps.alliance.name) : null
+        };
+      })
+    };
+  }
+
+  function startCoopHotseat(friendNick, friendCompany, friendCountry, friendColor, turnsPerSwitch, joinSharedAlliance) {
+    if (!state) return { ok: false, error: 'Спочатку почніть або завантажте гру для Гравця 1.' };
+    const cleanNick = String(friendNick == null ? '' : friendNick).trim().slice(0, 24);
+    if (cleanNick.length < 2) return { ok: false, error: 'Введіть нік друга (мін. 2 символи).' };
+    const prof = loadPlayerProfile();
+    const p1Nick = state.playerNick || prof.nick || 'Гравець 1';
+    if (cleanNick.toLowerCase() === p1Nick.toLowerCase()) {
+      return { ok: false, error: 'Нік другого гравця має відрізнятися від вашого.' };
+    }
+    const cleanComp = String(friendCompany == null ? '' : friendCompany).trim().slice(0, 32) || (cleanNick + ' Tech');
+    const cleanCountry = String(friendCountry == null ? '' : friendCountry).trim().slice(0, 32) || 'Польща';
+    const p2Color = friendColor || '#16a34a';
+    const turns = Math.max(2, Math.min(12, Math.round(Number(turnsPerSwitch) || 4)));
+
+    const p2State = createInitialState(cleanComp, p2Color, null, cleanCountry);
+    p2State.playerNick = cleanNick;
+    p2State.year = state.year;
+    p2State.week = state.week;
+    p2State.totalWeeks = state.totalWeeks;
+
+    if (joinSharedAlliance && state.alliance) {
+      const exists = state.alliance.members.some(function (m) {
+        return m.nick.toLowerCase() === cleanNick.toLowerCase();
+      });
+      if (!exists) {
+        state.alliance.members.push({ id: 'coop_1', nick: cleanNick, company: cleanComp, isSelf: false });
+      }
+      p2State.alliance = JSON.parse(JSON.stringify(state.alliance));
+    }
+
+    coopSession = {
+      active: true,
+      activePlayerIdx: 0,
+      turnsPerSwitch: turns,
+      weeksLeftInTurn: turns,
+      players: [
+        { nick: p1Nick, state: state },
+        { nick: cleanNick, state: p2State }
+      ]
+    };
+    try { localStorage.setItem(COOP_KEY, JSON.stringify(coopSession)); } catch (e) {}
+    emit('toast', { text: '🎮 Запущено гру вдвох! Хід гравця: ' + p1Nick, type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function switchCoopTurn() {
+    if (!coopSession || !coopSession.active) return { ok: false, error: 'Режим 2 гравців не активний.' };
+    const prevIdx = coopSession.activePlayerIdx;
+    coopSession.players[prevIdx].state = state;
+    syncCoopAlliance();
+
+    const nextIdx = 1 - prevIdx;
+    coopSession.activePlayerIdx = nextIdx;
+    coopSession.weeksLeftInTurn = coopSession.turnsPerSwitch;
+    state = coopSession.players[nextIdx].state;
+    state.paused = false;
+    try { localStorage.setItem(COOP_KEY, JSON.stringify(coopSession)); } catch (e) {}
+    emit('toast', { text: '🎮 Хід гравця: ' + coopSession.players[nextIdx].nick + ' (' + state.companyName + ')!', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function stopCoopHotseat() {
+    if (!coopSession || !coopSession.active) return { ok: false, error: 'Режим 2 гравців не активний.' };
+    coopSession.players[coopSession.activePlayerIdx].state = state;
+    state = coopSession.players[0].state;
+    coopSession = null;
+    try { localStorage.removeItem(COOP_KEY); } catch (e) {}
+    saveGame(true);
+    emit('toast', { text: 'Режим гри вдвох завершено. Повернуто компанію Гравця 1.', type: 'info' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
   function takeLoan(amount) {
     if (!state) return { ok: false, error: 'Гра не запущена.' };
     if (state.debt + amount > 150000) {
@@ -2308,6 +2689,18 @@ window.PhoneTycoon.Engine = (function () {
     addFriendByInput: addFriendByInput,
     removeFriend: removeFriend,
     collaborateWithFriend: collaborateWithFriend,
-    giftFriend: giftFriend
+    giftFriend: giftFriend,
+    getAllianceBonuses: getAllianceBonuses,
+    createAlliance: createAlliance,
+    inviteFriendToAlliance: inviteFriendToAlliance,
+    exportAllianceCode: exportAllianceCode,
+    joinAllianceByCode: joinAllianceByCode,
+    contributeToAlliance: contributeToAlliance,
+    launchAllianceProject: launchAllianceProject,
+    leaveAlliance: leaveAlliance,
+    getCoopStatus: getCoopStatus,
+    startCoopHotseat: startCoopHotseat,
+    switchCoopTurn: switchCoopTurn,
+    stopCoopHotseat: stopCoopHotseat
   };
 })();
