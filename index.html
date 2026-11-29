@@ -128,6 +128,9 @@
           <button id="btn-open-world-offices" class="btn btn-secondary">
             🌍 Офіси у світі <span id="hud-offices-count-badge" class="office-count-badge">1</span>
           </button>
+          <button id="btn-open-friends" class="btn btn-secondary">
+            👥 Друзі <span id="hud-friends-count-badge" class="office-count-badge">0</span>
+          </button>
           <button id="btn-open-bank" class="btn btn-secondary">
             🏦 Банк <span id="hud-debt-badge" class="debt-badge hidden"></span>
           </button>
@@ -190,6 +193,7 @@
           <h2>Смартфон Бізнес</h2>
           <p class="muted-text">Заснуйте власного виробника смартфонів і підкоріть світовий ринок</p>
         </div>
+        <span id="start-player-nick-label" class="badge badge-info hidden"></span>
       </div>
       <div class="modal-body">
         <div id="continue-box" class="continue-box hidden">
@@ -835,6 +839,60 @@
         </div>
         <div id="news-filter-row" class="chip-row"></div>
         <div id="news-feed-list" class="news-feed-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- One-Time Nickname Modal -->
+  <div id="modal-nickname" class="modal-backdrop modal-backdrop-top hidden">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <div>
+          <h2>👋 Ласкаво просимо! Оберіть свій нікнейм</h2>
+          <p class="muted-text">Нікнейм вписується один раз і відображатиметься для вас та ваших друзів</p>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="input-player-nick">Ваш нікнейм</label>
+          <input type="text" id="input-player-nick" maxlength="24" placeholder="Наприклад: AlexPro, DimaUA...">
+          <span id="nick-error-msg" class="hint-text" style="color:#dc2626"></span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-save-player-nick" class="btn btn-primary">Зберегти нік і продовжити</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Friends Modal -->
+  <div id="modal-friends" class="modal-backdrop hidden">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2>👥 Друзі та рейтинг компаній</h2>
+          <p class="muted-text">Додавайте друзів за ніком або кодом, робіть колаборації й порівнюйте успіхи</p>
+        </div>
+        <button id="btn-close-friends" class="close-btn" aria-label="Закрити">✕</button>
+      </div>
+      <div class="modal-body friends-modal-body">
+        <div class="card-subtle friends-my-profile">
+          <div class="friends-profile-head">
+            <div>
+              <strong id="friends-my-nick">Гравець#0000</strong>
+              <p id="friends-my-stats" class="muted-text"></p>
+            </div>
+            <button type="button" id="btn-copy-friend-code" class="btn btn-secondary btn-sm">📋 Скопіювати мій код друга</button>
+          </div>
+          <input type="text" id="friends-my-code-box" class="friends-code-input" readonly title="Ваш код друга — поділіться ним із друзями">
+        </div>
+
+        <div class="friends-add-row">
+          <input type="text" id="input-add-friend" placeholder="Введіть нік друга або вставте код SB-FRIEND-...">
+          <button type="button" id="btn-add-friend" class="btn btn-primary btn-sm">+ Додати друга</button>
+        </div>
+
+        <div id="friends-list" class="list-stack"></div>
       </div>
     </div>
   </div>

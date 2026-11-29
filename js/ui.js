@@ -495,6 +495,10 @@ window.PhoneTycoon.UI = (function () {
         unreadBadge.classList.add('hidden');
       }
     }
+    if ($('hud-friends-count-badge') && Engine.getPlayerProfile) {
+      const prof = Engine.getPlayerProfile();
+      $('hud-friends-count-badge').textContent = String((prof && prof.friends) ? prof.friends.length : 0);
+    }
   }
 
   function renderActiveSales() {
@@ -1973,6 +1977,16 @@ window.PhoneTycoon.UI = (function () {
 
   // ---- START MODAL ----
   function showStartModal(canCancel) {
+    const nickLabel = $('start-player-nick-label');
+    if (nickLabel && Engine.getPlayerProfile) {
+      const prof = Engine.getPlayerProfile();
+      if (prof && prof.nick) {
+        nickLabel.textContent = '👤 ' + prof.nick + (prof.tag ? '#' + prof.tag : '');
+        nickLabel.classList.remove('hidden');
+      } else {
+        nickLabel.classList.add('hidden');
+      }
+    }
     const colorRow = $('brand-color-picker');
     colorRow.innerHTML = '';
     DATA.BRAND_COLORS.forEach(function (bc) {
@@ -2351,6 +2365,80 @@ window.PhoneTycoon.UI = (function () {
       $('btn-close-news').addEventListener('click', function () {
         closeModal('modal-news');
       });
+    }
+    if ($('btn-save-player-nick')) {
+      const submitNick = function () {
+        const inp = $('input-player-nick');
+        const res = Engine.setPlayerNickname(inp ? inp.value : '');
+        if (res.ok) {
+          Audio.play('unlock');
+          if ($('nick-error-msg')) $('nick-error-msg').textContent = '';
+          closeModal('modal-nickname');
+          showStartModal(false);
+        } else {
+          Audio.play('error');
+          if ($('nick-error-msg')) $('nick-error-msg').textContent = res.error;
+        }
+      };
+      $('btn-save-player-nick').addEventListener('click', submitNick);
+      if ($('input-player-nick')) {
+        $('input-player-nick').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') submitNick();
+        });
+      }
+    }
+    if ($('btn-open-friends')) {
+      $('btn-open-friends').addEventListener('click', function () {
+        Audio.play('click');
+        openFriendsModal();
+      });
+    }
+    if ($('btn-close-friends')) {
+      $('btn-close-friends').addEventListener('click', function () {
+        closeModal('modal-friends');
+      });
+    }
+    if ($('btn-copy-friend-code')) {
+      $('btn-copy-friend-code').addEventListener('click', function () {
+        const code = Engine.exportMyFriendCode ? Engine.exportMyFriendCode() : '';
+        const box = $('friends-my-code-box');
+        if (box) {
+          box.value = code;
+          box.select();
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(function () {
+            Audio.play('click');
+            showToast('Код друга скопійовано! Надішліть його другу.', 'success');
+          }).catch(function () {
+            try { document.execCommand('copy'); } catch (e) {}
+            showToast('Код виділено — натисніть Ctrl+C.', 'info');
+          });
+        } else {
+          try { document.execCommand('copy'); } catch (e) {}
+          showToast('Код друга готовий! Скопіюйте його з поля.', 'success');
+        }
+      });
+    }
+    if ($('btn-add-friend')) {
+      const doAddFriend = function () {
+        const inp = $('input-add-friend');
+        const res = Engine.addFriendByInput(inp ? inp.value : '');
+        if (res.ok) {
+          Audio.play('unlock');
+          if (inp) inp.value = '';
+          renderFriendsModal();
+        } else {
+          Audio.play('error');
+          showToast(res.error, 'error');
+        }
+      };
+      $('btn-add-friend').addEventListener('click', doAddFriend);
+      if ($('input-add-friend')) {
+        $('input-add-friend').addEventListener('keydown', function (e) {
+          if (e.key === 'Enter') doAddFriend();
+        });
+      }
     }
     if ($('btn-publish-pr')) {
       $('btn-publish-pr').addEventListener('click', function () {
@@ -2997,6 +3085,139 @@ window.PhoneTycoon.UI = (function () {
     });
   }
 
+  function openFriendsModal() {
+    openModal('modal-friends');
+    renderFriendsModal();
+  }
+
+  function renderFriendsModal() {
+    if (!$('modal-friends')) return;
+    const prof = Engine.getPlayerProfile();
+    const s = Engine.getState();
+
+    if ($('friends-my-nick')) {
+      $('friends-my-nick').textContent = '👤 ' + (prof.nick || 'Гравець') + (prof.tag ? '#' + prof.tag : '');
+    }
+    if ($('friends-my-stats')) {
+      $('friends-my-stats').textContent = s
+        ? (s.companyName + ' • ' + fmtMoney(s.cash) + ' • ' + (s.totalPhonesSold || 0).toLocaleString('en-US') + ' шт. продано')
+        : 'Ще не запущено компанію';
+    }
+    if ($('friends-my-code-box') && Engine.exportMyFriendCode) {
+      $('friends-my-code-box').value = Engine.exportMyFriendCode();
+    }
+
+    const listEl = $('friends-list');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    const entries = [];
+    if (s) {
+      entries.push({
+        isSelf: true,
+        id: 'self',
+        nick: prof.nick || 'Ви',
+        tag: prof.tag || '0000',
+        company: s.companyName,
+        country: s.hqCountry || 'Україна',
+        color: s.brandColor || '#2563eb',
+        cash: Math.round(s.cash),
+        fans: Math.round(s.fans),
+        sold: s.totalPhonesSold || 0,
+        rep: s.reputation || 15
+      });
+    }
+    (prof.friends || []).forEach(function (f) {
+      entries.push(Object.assign({ isSelf: false }, f));
+    });
+
+    entries.sort(function (a, b) {
+      return (b.sold || 0) - (a.sold || 0) || (b.fans || 0) - (a.fans || 0);
+    });
+
+    if ((prof.friends || []).length === 0) {
+      const hint = document.createElement('div');
+      hint.className = 'muted-text';
+      hint.textContent = 'Список друзів порожній. Впишіть нік друга або вставте його код SB-FRIEND-..., щоб порівнювати компанії та робити колаборації!';
+      listEl.appendChild(hint);
+    }
+
+    entries.forEach(function (item, idx) {
+      const card = document.createElement('div');
+      card.className = 'item-card friend-card' + (item.isSelf ? ' friend-self-card' : '');
+      const initial = (item.nick || 'G').slice(0, 1).toUpperCase();
+
+      card.innerHTML =
+        '<div class="item-head">' +
+          '<div class="friend-head-left">' +
+            '<span class="friend-rank-badge">#' + (idx + 1) + '</span>' +
+            '<span class="friend-avatar" style="background:' + (item.color || '#2563eb') + '">' + initial + '</span>' +
+            '<div>' +
+              '<h4>' + item.nick + (item.tag ? '<span class="muted-text" style="font-weight:500">#' + item.tag + '</span>' : '') + (item.isSelf ? ' <span class="badge badge-good">Ви</span>' : '') + '</h4>' +
+              '<span class="muted-text">' + (item.company || 'Tech') + ' • ' + (item.country || 'Україна') + (!item.isSelf ? ' • ❤️ ' + (item.friendship || 1) : '') + '</span>' +
+            '</div>' +
+          '</div>' +
+          (item.bestModel ? '<span class="badge badge-info">📱 ' + item.bestModel + '</span>' : '') +
+        '</div>' +
+        '<div class="item-meta">' +
+          '<span>Продано: <strong>' + (item.sold || 0).toLocaleString('en-US') + ' шт.</strong></span>' +
+          '<span>Фанати: <strong>' + (item.fans || 0).toLocaleString('en-US') + '</strong></span>' +
+          '<span>Бюджет: <strong>' + fmtMoney(item.cash || 0) + '</strong></span>' +
+          '<span>Репутація: <strong>' + (item.rep || 15) + '/100</strong></span>' +
+        '</div>';
+
+      if (!item.isSelf) {
+        const actRow = document.createElement('div');
+        actRow.className = 'item-actions';
+
+        const lastW = typeof item.lastCollabWeek === 'number' ? item.lastCollabWeek : -10;
+        const waitW = s ? Math.max(0, 8 - (s.totalWeeks - lastW)) : 0;
+
+        const collabBtn = document.createElement('button');
+        collabBtn.className = 'btn btn-primary btn-sm';
+        collabBtn.disabled = !s || waitW > 0 || s.cash < 2000;
+        collabBtn.textContent = waitW > 0 ? ('Колаборація (' + waitW + ' тиж.)') : '🤝 Колаборація ($2,000)';
+        collabBtn.onclick = function () {
+          const res = Engine.collaborateWithFriend(item.id);
+          if (res.ok) Audio.play('unlock');
+          else {
+            Audio.play('error');
+            showToast(res.error, 'error');
+          }
+        };
+        actRow.appendChild(collabBtn);
+
+        const giftBtn = document.createElement('button');
+        giftBtn.className = 'btn btn-secondary btn-sm';
+        giftBtn.disabled = !s || s.cash < 1000;
+        giftBtn.textContent = '🎁 Подарунок ($1,000)';
+        giftBtn.onclick = function () {
+          const res = Engine.giftFriend(item.id);
+          if (res.ok) Audio.play('coin');
+          else {
+            Audio.play('error');
+            showToast(res.error, 'error');
+          }
+        };
+        actRow.appendChild(giftBtn);
+
+        const rmBtn = document.createElement('button');
+        rmBtn.className = 'btn btn-danger-outline btn-sm';
+        rmBtn.textContent = '✕';
+        rmBtn.title = 'Видалити зі списку друзів';
+        rmBtn.onclick = function () {
+          Audio.play('click');
+          Engine.removeFriend(item.id);
+        };
+        actRow.appendChild(rmBtn);
+
+        card.appendChild(actRow);
+      }
+
+      listEl.appendChild(card);
+    });
+  }
+
   function bindEngineEvents() {
     Engine.on('stateChange', function () {
       renderHUD();
@@ -3007,6 +3228,9 @@ window.PhoneTycoon.UI = (function () {
       }
       if ($('modal-news') && !$('modal-news').classList.contains('hidden')) {
         renderNewsModal();
+      }
+      if ($('modal-friends') && !$('modal-friends').classList.contains('hidden')) {
+        renderFriendsModal();
       }
     });
     Engine.on('projectReady', function (payload) {
@@ -3033,7 +3257,13 @@ window.PhoneTycoon.UI = (function () {
     bindEvents();
     bindEngineEvents();
     updateOfflineStatusUI();
-    showStartModal(false);
+    if (Engine.hasPlayerNickname && !Engine.hasPlayerNickname()) {
+      closeModal('modal-start');
+      openModal('modal-nickname');
+      if ($('input-player-nick')) $('input-player-nick').focus();
+    } else {
+      showStartModal(false);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

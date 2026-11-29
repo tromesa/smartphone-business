@@ -2,12 +2,300 @@ window.PhoneTycoon = window.PhoneTycoon || {};
 
 window.PhoneTycoon.Engine = (function () {
   const SAVE_KEY = 'phone_tycoon_ua_save_v1';
+  const PROFILE_KEY = 'phoneTycoonPlayerProfile_v1';
   const DATA = window.PhoneTycoon.DATA;
 
   let state = null;
+  let profileCache = null;
   let tickTimer = null;
   let accumMs = 0;
   let lastFrameTs = 0;
+
+  function loadPlayerProfile() {
+    if (profileCache) return profileCache;
+    try {
+      const raw = localStorage.getItem(PROFILE_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && typeof p === 'object') {
+          profileCache = {
+            nick: String(p.nick || '').trim().slice(0, 24),
+            tag: String(p.tag || ''),
+            friends: Array.isArray(p.friends) ? p.friends : []
+          };
+          return profileCache;
+        }
+      }
+    } catch (e) {}
+    profileCache = { nick: '', tag: '', friends: [] };
+    return profileCache;
+  }
+
+  function savePlayerProfile(prof) {
+    profileCache = prof || loadPlayerProfile();
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(profileCache));
+    } catch (e) {}
+  }
+
+  function getPlayerProfile() {
+    return loadPlayerProfile();
+  }
+
+  function hasPlayerNickname() {
+    const prof = loadPlayerProfile();
+    return !!(prof.nick && prof.nick.trim().length >= 2);
+  }
+
+  function setPlayerNickname(nick) {
+    const prof = loadPlayerProfile();
+    if (prof.nick && prof.nick.trim().length >= 2) {
+      return { ok: false, error: 'Нікнейм вже встановлено один раз.' };
+    }
+    const clean = String(nick == null ? '' : nick).trim().slice(0, 24);
+    if (clean.length < 2) {
+      return { ok: false, error: 'Введіть нікнейм (мінімум 2 символи).' };
+    }
+    prof.nick = clean;
+    if (!prof.tag) {
+      prof.tag = String(1000 + Math.floor(Math.random() * 9000));
+    }
+    savePlayerProfile(prof);
+    if (state) {
+      state.playerNick = prof.nick;
+      saveGame(true);
+    }
+    emit('toast', { text: 'Ласкаво просимо, ' + prof.nick + '!', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true, profile: prof };
+  }
+
+  function exportMyFriendCode() {
+    const prof = loadPlayerProfile();
+    const nick = prof.nick || 'Гравець';
+    const tag = prof.tag || '0001';
+    const s = state;
+    let bestModel = '';
+    if (s && s.phones && s.phones.length > 0) {
+      const sorted = s.phones.slice().sort(function (a, b) { return (b.totalUnits || 0) - (a.totalUnits || 0); });
+      bestModel = (sorted[0] && sorted[0].config && sorted[0].config.modelName) || '';
+    }
+    const payload = {
+      v: 1,
+      nick: nick,
+      tag: tag,
+      company: (s && s.companyName) || 'NovaPhone',
+      country: (s && s.hqCountry) || 'Україна',
+      color: (s && s.brandColor) || '#2563eb',
+      year: (s && s.year) || 2015,
+      cash: s ? Math.round(s.cash) : 25000,
+      fans: s ? Math.round(s.fans) : 50,
+      sold: (s && s.totalPhonesSold) || 0,
+      rep: (s && s.reputation) || 15,
+      bestModel: bestModel
+    };
+    const json = JSON.stringify(payload);
+    const b64 = btoa(unescape(encodeURIComponent(json)));
+    return 'SB-FRIEND-' + b64;
+  }
+
+  function addFriendByInput(rawInput) {
+    const prof = loadPlayerProfile();
+    const raw = String(rawInput == null ? '' : rawInput).trim();
+    if (!raw) {
+      return { ok: false, error: 'Введіть нік друга або вставте код SB-FRIEND-...' };
+    }
+
+    if (raw.indexOf('SB-FRIEND-') === 0) {
+      try {
+        const b64 = raw.slice('SB-FRIEND-'.length).trim();
+        const json = decodeURIComponent(escape(atob(b64)));
+        const data = JSON.parse(json);
+        if (!data || typeof data.nick !== 'string' || !data.nick.trim()) {
+          return { ok: false, error: 'Невірний код друга.' };
+        }
+        const fNick = data.nick.trim().slice(0, 24);
+        const fTag = String(data.tag || '0001').slice(0, 8);
+        if (prof.nick && fNick.toLowerCase() === prof.nick.toLowerCase() && fTag === prof.tag) {
+          return { ok: false, error: 'Не можна додати самого себе.' };
+        }
+        const existing = prof.friends.find(function (f) {
+          return f.nick.toLowerCase() === fNick.toLowerCase() && (!f.tag || f.tag === fTag);
+        });
+        if (existing) {
+          existing.tag = fTag;
+          existing.company = String(data.company || existing.company).slice(0, 32);
+          existing.country = String(data.country || existing.country).slice(0, 32);
+          existing.color = String(data.color || existing.color);
+          existing.year = Number(data.year) || existing.year;
+          existing.cash = Number(data.cash) || existing.cash;
+          existing.fans = Number(data.fans) || existing.fans;
+          existing.sold = Number(data.sold) || existing.sold;
+          existing.rep = Number(data.rep) || existing.rep;
+          existing.bestModel = String(data.bestModel || existing.bestModel || '');
+          existing.source = 'code';
+          savePlayerProfile(prof);
+          emit('toast', { text: 'Оновлено картку друга: ' + existing.nick + '!', type: 'success' });
+          emit('stateChange', state);
+          return { ok: true, friend: existing };
+        }
+        const added = {
+          id: 'fr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          nick: fNick,
+          tag: fTag,
+          company: String(data.company || (fNick + ' Tech')).slice(0, 32),
+          country: String(data.country || 'Україна').slice(0, 32),
+          color: String(data.color || '#2563eb'),
+          year: Number(data.year) || 2015,
+          cash: Number(data.cash) || 25000,
+          fans: Number(data.fans) || 50,
+          sold: Number(data.sold) || 0,
+          rep: Number(data.rep) || 15,
+          bestModel: String(data.bestModel || ''),
+          source: 'code',
+          friendship: 1,
+          lastCollabWeek: -10
+        };
+        prof.friends.unshift(added);
+        savePlayerProfile(prof);
+        emit('toast', { text: 'Додано друга за кодом: ' + added.nick + '#' + added.tag, type: 'success' });
+        emit('stateChange', state);
+        return { ok: true, friend: added };
+      } catch (e) {
+        return { ok: false, error: 'Не вдалося розпізнати код друга.' };
+      }
+    }
+
+    // Add by nickname
+    const cleanNick = raw.slice(0, 24);
+    if (cleanNick.length < 2) {
+      return { ok: false, error: 'Нік друга має містити щонайменше 2 символи.' };
+    }
+    if (prof.nick && cleanNick.toLowerCase() === prof.nick.toLowerCase()) {
+      return { ok: false, error: 'Це ваш власний нікнейм.' };
+    }
+    const dup = prof.friends.find(function (f) { return f.nick.toLowerCase() === cleanNick.toLowerCase(); });
+    if (dup) {
+      return { ok: false, error: 'Друг із ніком «' + cleanNick + '» уже у списку.' };
+    }
+
+    const palette = (DATA.BRAND_COLORS || []).map(function (c) { return c.hex; });
+    const color = palette.length ? palette[Math.floor(Math.random() * palette.length)] : '#2563eb';
+    const countries = (DATA.WORLD_COUNTRY_PRESETS || []).map(function (c) { return c.name; });
+    const country = countries.length ? countries[Math.floor(Math.random() * countries.length)] : 'Україна';
+    const baseFans = state ? Math.max(40, Math.round(state.fans * (0.7 + Math.random() * 0.6))) : 80;
+    const baseSold = state ? Math.max(0, Math.round((state.totalPhonesSold || 100) * (0.6 + Math.random() * 0.7))) : 120;
+    const baseCash = state ? Math.max(15000, Math.round(state.cash * (0.75 + Math.random() * 0.5))) : 28000;
+
+    const friendObj = {
+      id: 'fr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+      nick: cleanNick,
+      tag: String(1000 + Math.floor(Math.random() * 9000)),
+      company: (cleanNick + ' Tech').slice(0, 32),
+      country: country,
+      color: color,
+      year: state ? state.year : 2015,
+      cash: baseCash,
+      fans: baseFans,
+      sold: baseSold,
+      rep: state ? Math.max(15, Math.min(95, state.reputation + Math.round((Math.random() - 0.5) * 14))) : 22,
+      bestModel: cleanNick.split(' ')[0] + ' One',
+      source: 'nick',
+      friendship: 1,
+      lastCollabWeek: -10
+    };
+    prof.friends.unshift(friendObj);
+    savePlayerProfile(prof);
+    emit('toast', { text: 'Друга додано: ' + friendObj.nick + '!', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true, friend: friendObj };
+  }
+
+  function removeFriend(friendId) {
+    const prof = loadPlayerProfile();
+    const idx = prof.friends.findIndex(function (f) { return f.id === friendId; });
+    if (idx === -1) return { ok: false, error: 'Друга не знайдено.' };
+    const removed = prof.friends.splice(idx, 1)[0];
+    savePlayerProfile(prof);
+    emit('toast', { text: 'Видалено зі списку друзів: ' + removed.nick, type: 'info' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function collaborateWithFriend(friendId) {
+    if (!state) return { ok: false, error: 'Спочатку почніть або завантажте гру.' };
+    const prof = loadPlayerProfile();
+    const friend = prof.friends.find(function (f) { return f.id === friendId; });
+    if (!friend) return { ok: false, error: 'Друга не знайдено.' };
+    const lastW = typeof friend.lastCollabWeek === 'number' ? friend.lastCollabWeek : -10;
+    const diff = state.totalWeeks - lastW;
+    if (diff < 8) {
+      return { ok: false, error: 'Колаборація з ' + friend.nick + ' буде доступна через ' + (8 - diff) + ' тиж.' };
+    }
+    if (state.cash < 2000) {
+      return { ok: false, error: 'Потрібно $2,000 для спільної кампанії.' };
+    }
+
+    state.cash -= 2000;
+    state.fans += 25;
+    state.reputation = Math.min(100, state.reputation + 2);
+    for (let i = 0; i < state.phones.length; i++) {
+      if (state.phones[i].active) state.phones[i].hype += 10;
+    }
+
+    friend.friendship = (friend.friendship || 1) + 1;
+    friend.lastCollabWeek = state.totalWeeks;
+    friend.fans = (friend.fans || 0) + 25;
+    savePlayerProfile(prof);
+
+    addNews(state.companyName + ' та ' + friend.nick + ' (' + friend.company + ') оголосили про колаборацію!', {
+      category: 'company',
+      outlet: 'TechUA',
+      body: 'Партнерська промо-кампанія об’єднала фан-бази обох брендів.',
+      impact: '+25 фанатів • +10 хайпу • +2 реп.'
+    });
+    saveGame(true);
+    emit('toast', { text: 'Колаборація з ' + friend.nick + '! +25 фанатів і +10 хайпу.', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function giftFriend(friendId) {
+    if (!state) return { ok: false, error: 'Спочатку почніть або завантажте гру.' };
+    const prof = loadPlayerProfile();
+    const friend = prof.friends.find(function (f) { return f.id === friendId; });
+    if (!friend) return { ok: false, error: 'Друга не знайдено.' };
+    if (state.cash < 1000) {
+      return { ok: false, error: 'Потрібно $1,000 для подарунка другу.' };
+    }
+
+    state.cash -= 1000;
+    state.reputation = Math.min(100, state.reputation + 1);
+    friend.friendship = (friend.friendship || 1) + 1;
+    friend.cash = (friend.cash || 0) + 1000;
+    savePlayerProfile(prof);
+    saveGame(true);
+    emit('toast', { text: 'Надіслано $1,000 другу ' + friend.nick + '! (+1 репутація)', type: 'success' });
+    emit('stateChange', state);
+    return { ok: true };
+  }
+
+  function growFriendsMonthly() {
+    const prof = loadPlayerProfile();
+    if (!prof.friends || prof.friends.length === 0 || !state) return;
+    let changed = false;
+    for (let i = 0; i < prof.friends.length; i++) {
+      const f = prof.friends[i];
+      if (f.source === 'nick') {
+        f.sold = (f.sold || 0) + Math.round(30 + Math.random() * 90);
+        f.fans = (f.fans || 50) + Math.round(5 + Math.random() * 20);
+        f.cash = (f.cash || 20000) + Math.round(600 + Math.random() * 3500);
+        f.year = state.year;
+        changed = true;
+      }
+    }
+    if (changed) savePlayerProfile(prof);
+  }
 
   const listeners = {
     stateChange: [],
@@ -963,8 +1251,9 @@ window.PhoneTycoon.Engine = (function () {
       emit('eventTrigger', ev);
     }
 
-    // 10. Auto-save every 4 weeks
+    // 10. Auto-save every 4 weeks + grow nick friends
     if (state.totalWeeks % 4 === 0) {
+      growFriendsMonthly();
       saveGame(true);
     }
 
@@ -2011,6 +2300,14 @@ window.PhoneTycoon.Engine = (function () {
     repayLoan: repayLoan,
     resolveEvent: resolveEvent,
     markAllNewsRead: markAllNewsRead,
-    publishPressRelease: publishPressRelease
+    publishPressRelease: publishPressRelease,
+    getPlayerProfile: getPlayerProfile,
+    hasPlayerNickname: hasPlayerNickname,
+    setPlayerNickname: setPlayerNickname,
+    exportMyFriendCode: exportMyFriendCode,
+    addFriendByInput: addFriendByInput,
+    removeFriend: removeFriend,
+    collaborateWithFriend: collaborateWithFriend,
+    giftFriend: giftFriend
   };
 })();
