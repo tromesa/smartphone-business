@@ -871,7 +871,8 @@ window.PhoneTycoon.UI = (function () {
       '<div class="summary-row"><span>Бонус до продажів:</span><strong>+' + summary.salesBoostPct + '%</strong></div>' +
       '<div class="summary-row"><span>Пряма маржа (без посередників):</span><strong>+' + fmtMoney(summary.marginBonus) + '/шт</strong></div>' +
       '<div class="summary-row"><span>Нові фанати щотижня:</span><strong>+' + summary.weeklyFans + '/тиж</strong></div>' +
-      '<div class="summary-row"><span>Утримання мережі:</span><strong>' + fmtMoney(summary.weeklyUpkeep) + '/тиж</strong></div>';
+      '<div class="summary-row"><span>Утримання мережі:</span><strong>' + fmtMoney(summary.weeklyUpkeep) + '/тиж</strong></div>' +
+      '<div class="hint-text" style="margin-top:4px;color:#16a34a">✓ Магазини та офіси зберігаються автоматично</div>';
     container.appendChild(summaryBox);
 
     const list = document.createElement('div');
@@ -2063,9 +2064,26 @@ window.PhoneTycoon.UI = (function () {
     if (summary) {
       $('continue-box').classList.remove('hidden');
       $('continue-summary').textContent =
-        summary.companyName + ' • ' + summary.year + ' (Тиж. ' + summary.week + ') • ' + fmtMoney(summary.cash);
+        summary.companyName + ' • ' + summary.year + ' (Тиж. ' + summary.week + ') • ' + fmtMoney(summary.cash) +
+        ' • 🏪 ' + (summary.storesCount || 0) + ' маг. • 🌍 ' + (1 + (summary.worldOfficesCount || 0)) + ' офіс(ів)' +
+        (summary.isCoop ? ' • 🎮 2P' : '');
     } else {
       $('continue-box').classList.add('hidden');
+    }
+
+    const carryBox = $('carry-assets-box');
+    const backup = Engine.getSavedAssetsBackup ? Engine.getSavedAssetsBackup() : null;
+    if (carryBox) {
+      if (backup && (backup.stores.length > 0 || backup.worldOffices.length > 0 || backup.officeTier > 0)) {
+        const tierMeta = DATA.OFFICE_TIERS[backup.officeTier] || DATA.OFFICE_TIERS[0];
+        carryBox.classList.remove('hidden');
+        if ($('carry-assets-label')) {
+          $('carry-assets-label').textContent =
+            'Перенести у нову гру збережені магазини (' + backup.stores.length + ') та офіси (' + (1 + backup.worldOffices.length) + ', ' + (tierMeta ? tierMeta.name : 'Офіс') + ')';
+        }
+      } else {
+        carryBox.classList.add('hidden');
+      }
     }
 
     $('btn-close-start').classList.toggle('hidden', !canCancel);
@@ -2114,9 +2132,11 @@ window.PhoneTycoon.UI = (function () {
     $('btn-start-new').addEventListener('click', function () {
       const name = $('input-company-name').value.trim() || 'NovaPhone';
       const hqCountry = ($('input-hq-country') && $('input-hq-country').value.trim()) || 'Україна';
+      const carryBox = $('carry-assets-box');
+      const keepAssets = !!(carryBox && !carryBox.classList.contains('hidden') && $('chk-keep-assets') && $('chk-keep-assets').checked);
       Audio.play('launch');
       closeModal('modal-start');
-      Engine.newGame(name, selectedStartColor, selectedStartLogo, hqCountry);
+      Engine.newGame(name, selectedStartColor, selectedStartLogo, hqCountry, keepAssets);
       OfficeRenderer.init($('officeCanvas'), Engine.getState);
     });
     $('btn-start-custom-logo').addEventListener('click', function () {
@@ -2985,7 +3005,8 @@ window.PhoneTycoon.UI = (function () {
         '<div class="summary-row"><span>Головний офіс (HQ):</span><strong>★ ' + (s.hqCountry || 'Україна') + '</strong></div>' +
         '<div class="summary-row"><span>Міжнародних офісів:</span><strong>' + sum.count + ' (+' + sum.extraStaff + ' робочих місць)</strong></div>' +
         '<div class="summary-row"><span>Сумарні бонуси:</span><strong>+' + sum.salesBoostPct + '% продажі • +' + sum.rpBonus + ' RP/тиж • +' + Math.round(sum.devSpeedBonus * 100) + '% швидк.</strong></div>' +
-        '<div class="summary-row"><span>Оренда філій:</span><strong>' + fmtMoney(sum.weeklyRent) + '/тиж</strong></div>';
+        '<div class="summary-row"><span>Оренда філій:</span><strong>' + fmtMoney(sum.weeklyRent) + '/тиж</strong></div>' +
+        '<div class="hint-text" style="margin-top:4px;color:#16a34a">✓ Головний офіс, країни та філії зберігаються автоматично</div>';
     }
 
     // Opened offices list

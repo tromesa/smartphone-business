@@ -4,6 +4,7 @@ window.PhoneTycoon.Engine = (function () {
   const SAVE_KEY = 'phone_tycoon_ua_save_v1';
   const PROFILE_KEY = 'phoneTycoonPlayerProfile_v1';
   const COOP_KEY = 'phone_tycoon_coop_v1';
+  const ASSETS_KEY = 'phone_tycoon_assets_v1';
   const DATA = window.PhoneTycoon.DATA;
 
   let state = null;
@@ -1457,11 +1458,119 @@ window.PhoneTycoon.Engine = (function () {
     tickTimer = requestAnimationFrame(loop);
   }
 
+  function saveAssetsBackup(st) {
+    if (!st) return;
+    const stores = Array.isArray(st.stores) ? st.stores : [];
+    const worldOffices = Array.isArray(st.worldOffices) ? st.worldOffices : [];
+    const officeTier = typeof st.officeTier === 'number' ? st.officeTier : 0;
+    if (stores.length === 0 && worldOffices.length === 0 && officeTier === 0) return;
+    try {
+      const snap = {
+        companyName: st.companyName || 'NovaPhone',
+        officeTier: officeTier,
+        hqCountry: st.hqCountry || 'Україна',
+        hqCoords: st.hqCoords || { x: 0.565, y: 0.295 },
+        stores: JSON.parse(JSON.stringify(stores)),
+        worldOffices: JSON.parse(JSON.stringify(worldOffices)),
+        updatedAt: Date.now()
+      };
+      localStorage.setItem(ASSETS_KEY, JSON.stringify(snap));
+    } catch (e) {}
+  }
+
+  function getSavedAssetsBackup() {
+    try {
+      const raw = localStorage.getItem(ASSETS_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return null;
+      return {
+        companyName: parsed.companyName || '',
+        officeTier: typeof parsed.officeTier === 'number' ? parsed.officeTier : 0,
+        hqCountry: parsed.hqCountry || 'Україна',
+        hqCoords: parsed.hqCoords || { x: 0.565, y: 0.295 },
+        stores: Array.isArray(parsed.stores) ? parsed.stores : [],
+        worldOffices: Array.isArray(parsed.worldOffices) ? parsed.worldOffices : []
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function normalizeLoadedState(st) {
+    if (!st || typeof st !== 'object') return st;
+    if (!st.customComponents) {
+      st.customComponents = { screen: [], camera: [], battery: [], body: [], cpu: [] };
+    }
+    if (!st.logo) {
+      st.logo = getDefaultLogo(st.brandColor);
+    }
+    if (!st.customLogos) st.customLogos = [];
+    if (!st.customBoxes) st.customBoxes = [];
+    if (!st.unlockedDeviceTypes) st.unlockedDeviceTypes = ['phone'];
+    if (!Array.isArray(st.stores)) st.stores = [];
+    if (st.alliance === undefined) st.alliance = null;
+    if (typeof st.officeTier !== 'number') st.officeTier = 0;
+    if (!st.hqCountry) st.hqCountry = 'Україна';
+    if (!st.hqCoords) st.hqCoords = { x: 0.565, y: 0.295 };
+    if (!Array.isArray(st.worldOffices)) st.worldOffices = [];
+    if (!st.news) {
+      st.news = [];
+    } else {
+      st.news = st.news.map(function (item, idx) {
+        if (item && typeof item === 'object' && item.headline) return item;
+        return {
+          id: 'n_leg_' + idx,
+          year: st.year || 2015,
+          week: st.week || 1,
+          category: 'company',
+          outlet: 'Преса',
+          headline: String(item || ''),
+          body: '',
+          impact: '',
+          read: true
+        };
+      });
+    }
+    if (typeof st.unreadNewsCount !== 'number') st.unreadNewsCount = 0;
+    if (typeof st.lastPrWeek !== 'number') st.lastPrWeek = -10;
+    return st;
+  }
+
   // Public Actions
-  function newGame(companyName, brandColor, logoObj, hqCountry) {
+  function newGame(companyName, brandColor, logoObj, hqCountry, carryAssets) {
+    let carry = null;
+    if (carryAssets) {
+      carry = getSavedAssetsBackup();
+      if (!carry && state) {
+        carry = {
+          officeTier: state.officeTier || 0,
+          hqCountry: state.hqCountry || 'Україна',
+          hqCoords: state.hqCoords || { x: 0.565, y: 0.295 },
+          stores: Array.isArray(state.stores) ? JSON.parse(JSON.stringify(state.stores)) : [],
+          worldOffices: Array.isArray(state.worldOffices) ? JSON.parse(JSON.stringify(state.worldOffices)) : []
+        };
+      }
+    }
     coopSession = null;
     try { localStorage.removeItem(COOP_KEY); } catch (e) {}
     state = createInitialState(companyName, brandColor, logoObj, hqCountry);
+    if (carry) {
+      if (carry.stores && carry.stores.length > 0) {
+        state.stores = JSON.parse(JSON.stringify(carry.stores));
+      }
+      if (carry.worldOffices && carry.worldOffices.length > 0) {
+        state.worldOffices = JSON.parse(JSON.stringify(carry.worldOffices));
+      }
+      if (typeof carry.officeTier === 'number' && carry.officeTier > 0) {
+        state.officeTier = carry.officeTier;
+        state.candidates = generateCandidates(state.officeTier);
+      }
+      if (!hqCountry && carry.hqCountry) {
+        state.hqCountry = carry.hqCountry;
+        state.hqCoords = carry.hqCoords || state.hqCoords;
+      }
+    }
     accumMs = 0;
     saveGame(true);
     startLoop();
@@ -1471,7 +1580,15 @@ window.PhoneTycoon.Engine = (function () {
   function saveGame(silent) {
     if (!state) return false;
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+      if (coopSession && coopSession.active && Array.isArray(coopSession.players)) {
+        coopSession.players[coopSession.activePlayerIdx].state = state;
+        localStorage.setItem(COOP_KEY, JSON.stringify(coopSession));
+        const p1State = coopSession.players[0] && coopSession.players[0].state ? coopSession.players[0].state : state;
+        localStorage.setItem(SAVE_KEY, JSON.stringify(p1State));
+      } else {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+      }
+      saveAssetsBackup(state);
       if (!silent) {
         emit('toast', { text: 'Гру успішно збережено!', type: 'success' });
       }
@@ -1483,7 +1600,7 @@ window.PhoneTycoon.Engine = (function () {
 
   function hasSave() {
     try {
-      return !!localStorage.getItem(SAVE_KEY);
+      return !!(localStorage.getItem(SAVE_KEY) || localStorage.getItem(COOP_KEY));
     } catch (e) {
       return false;
     }
@@ -1491,15 +1608,35 @@ window.PhoneTycoon.Engine = (function () {
 
   function getSaveSummary() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
+      let parsed = null;
+      let isCoop = false;
+      const rawCoop = localStorage.getItem(COOP_KEY);
+      if (rawCoop) {
+        const c = JSON.parse(rawCoop);
+        if (c && c.active && Array.isArray(c.players) && c.players[c.activePlayerIdx] && c.players[c.activePlayerIdx].state) {
+          parsed = c.players[c.activePlayerIdx].state;
+          isCoop = true;
+        }
+      }
+      if (!parsed) {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return null;
+        parsed = JSON.parse(raw);
+      }
+      const tierIdx = typeof parsed.officeTier === 'number' ? parsed.officeTier : 0;
+      const officeMeta = DATA.OFFICE_TIERS[tierIdx] || DATA.OFFICE_TIERS[0];
       return {
         companyName: parsed.companyName,
         year: parsed.year,
         week: parsed.week,
         cash: parsed.cash,
-        phonesCount: (parsed.phones || []).length
+        phonesCount: (parsed.phones || []).length,
+        officeTier: tierIdx,
+        officeName: officeMeta ? officeMeta.name : 'Офіс',
+        hqCountry: parsed.hqCountry || 'Україна',
+        storesCount: Array.isArray(parsed.stores) ? parsed.stores.length : 0,
+        worldOfficesCount: Array.isArray(parsed.worldOffices) ? parsed.worldOffices.length : 0,
+        isCoop: isCoop
       };
     } catch (e) {
       return null;
@@ -1508,62 +1645,34 @@ window.PhoneTycoon.Engine = (function () {
 
   function loadGame() {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return false;
-      state = JSON.parse(raw);
-      if (!state.customComponents) {
-        state.customComponents = { screen: [], camera: [], battery: [], body: [], cpu: [] };
+      let loaded = false;
+      const rawCoop = localStorage.getItem(COOP_KEY);
+      if (rawCoop) {
+        const parsedCoop = JSON.parse(rawCoop);
+        if (parsedCoop && parsedCoop.active && Array.isArray(parsedCoop.players) && parsedCoop.players.length === 2) {
+          parsedCoop.players.forEach(function (p) {
+            if (p && p.state) p.state = normalizeLoadedState(p.state);
+          });
+          coopSession = parsedCoop;
+          state = coopSession.players[coopSession.activePlayerIdx].state;
+          loaded = !!state;
+        }
       }
-      if (!state.logo) {
-        state.logo = getDefaultLogo(state.brandColor);
-      }
-      if (!state.customLogos) {
-        state.customLogos = [];
-      }
-      if (!state.customBoxes) {
-        state.customBoxes = [];
-      }
-      if (!state.unlockedDeviceTypes) {
-        state.unlockedDeviceTypes = ['phone'];
-      }
-      if (!state.stores) {
-        state.stores = [];
-      }
-      if (state.alliance === undefined) {
-        state.alliance = null;
-      }
-      if (!state.hqCountry) {
-        state.hqCountry = 'Україна';
-      }
-      if (!state.hqCoords) {
-        state.hqCoords = { x: 0.565, y: 0.295 };
-      }
-      if (!state.worldOffices) {
-        state.worldOffices = [];
-      }
-      if (!state.news) {
-        state.news = [];
-      } else {
-        state.news = state.news.map(function (item, idx) {
-          if (item && typeof item === 'object' && item.headline) return item;
-          return {
-            id: 'n_leg_' + idx,
-            year: state.year || 2015,
-            week: state.week || 1,
-            category: 'company',
-            outlet: 'Преса',
-            headline: String(item || ''),
-            body: '',
-            impact: '',
-            read: true
-          };
-        });
-      }
-      if (typeof state.unreadNewsCount !== 'number') {
-        state.unreadNewsCount = 0;
-      }
-      if (typeof state.lastPrWeek !== 'number') {
-        state.lastPrWeek = -10;
+      if (!loaded) {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return false;
+        coopSession = null;
+        state = normalizeLoadedState(JSON.parse(raw));
+        if (state.stores.length === 0 && state.worldOffices.length === 0) {
+          const backup = getSavedAssetsBackup();
+          if (backup && backup.companyName === state.companyName && (backup.stores.length > 0 || backup.worldOffices.length > 0)) {
+            state.stores = JSON.parse(JSON.stringify(backup.stores));
+            state.worldOffices = JSON.parse(JSON.stringify(backup.worldOffices));
+            if (backup.officeTier > (state.officeTier || 0)) {
+              state.officeTier = backup.officeTier;
+            }
+          }
+        }
       }
       state.paused = false;
       accumMs = 0;
@@ -1592,8 +1701,11 @@ window.PhoneTycoon.Engine = (function () {
       if (!parsed || typeof parsed.companyName !== 'string' || typeof parsed.cash !== 'number') {
         return { ok: false, error: 'Невірний формат файлу збереження.' };
       }
+      coopSession = null;
+      try { localStorage.removeItem(COOP_KEY); } catch (e) {}
       localStorage.setItem(SAVE_KEY, JSON.stringify(parsed));
       loadGame();
+      if (state) saveAssetsBackup(state);
       emit('toast', { text: 'Збереження успішно імпортовано!', type: 'success' });
       return { ok: true };
     } catch (e) {
@@ -2550,7 +2662,7 @@ window.PhoneTycoon.Engine = (function () {
     coopSession.weeksLeftInTurn = coopSession.turnsPerSwitch;
     state = coopSession.players[nextIdx].state;
     state.paused = false;
-    try { localStorage.setItem(COOP_KEY, JSON.stringify(coopSession)); } catch (e) {}
+    saveGame(true);
     emit('toast', { text: '🎮 Хід гравця: ' + coopSession.players[nextIdx].nick + ' (' + state.companyName + ')!', type: 'success' });
     emit('stateChange', state);
     return { ok: true };
@@ -2621,9 +2733,24 @@ window.PhoneTycoon.Engine = (function () {
     emit('stateChange', state);
   }
 
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', function () {
+      if (state) saveGame(true);
+    });
+    window.addEventListener('pagehide', function () {
+      if (state) saveGame(true);
+    });
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && state) saveGame(true);
+    });
+  }
+
   return {
     on: on,
     getState: function () { return state; },
+    getSavedAssetsBackup: getSavedAssetsBackup,
     getExpectedTech: getExpectedTech,
     calcConfigEconomics: calcConfigEconomics,
     estimateProjectPreview: estimateProjectPreview,
